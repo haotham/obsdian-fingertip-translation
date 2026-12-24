@@ -35,13 +35,13 @@ export async function requestWithTimeout(
   return requestWithAbort(params, {
     timeoutMs: opts.timeoutMs,
     signal: opts.signal,
-    onAbortError: () => new SentenceEngineError("CANCEL", "已取消", { serviceName: opts.serviceName }),
+    onAbortError: () => new SentenceEngineError("CANCEL", "Đã hủy", { serviceName: opts.serviceName }),
     onTimeoutError: () =>
-      new SentenceEngineError("TIMEOUT", `${opts.serviceName}请求超时`, {
+      new SentenceEngineError("TIMEOUT", `${opts.serviceName} hết thời gian chờ`, {
         serviceName: opts.serviceName,
       }),
     onNetworkError: () =>
-      new SentenceEngineError("NETWORK", `网络连不上 ${opts.serviceName}`, {
+      new SentenceEngineError("NETWORK", `Không kết nối được tới ${opts.serviceName}`, {
         serviceName: opts.serviceName,
       }),
   });
@@ -50,7 +50,7 @@ export async function requestWithTimeout(
 export function parseJsonResponse(res: RequestUrlResponse, serviceName: string): unknown {
   const parsed = safeReadJson(res);
   if (!parsed.ok) {
-    throw new SentenceEngineError("BAD_RESPONSE", `${serviceName}返回了无法识别的结果`, { serviceName });
+    throw new SentenceEngineError("BAD_RESPONSE", `${serviceName} trả về kết quả không hợp lệ`, { serviceName });
   }
   return parsed.value;
 }

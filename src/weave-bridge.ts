@@ -1,13 +1,13 @@
 import type { App } from "obsidian";
 
-/** Weave 官方插件 ID（社区仓 / 本地一致） */
+/** ID chính thức của plugin Weave */
 export const WEAVE_PLUGIN_ID = "weave";
 
 export const VOCAB_TAG = "weave-vocab";
 export const VOCAB_EXTERNAL_REF_PREFIX = "fingertip-vocab:";
-export const DEFAULT_VOCAB_DECK_NAME = "生词本";
+export const DEFAULT_VOCAB_DECK_NAME = "Sổ từ vựng";
 
-/** 学习界面日后可识别并在线展开词典内容的轻量标记 */
+/** Dấu hiệu gọn nhẹ để giao diện học nhận biết và tra từ điển trực tuyến */
 export const FINGERTIP_TERM_MARKER_RE =
 	/::fingertip::([^:\n]+)::/i;
 
@@ -100,7 +100,7 @@ type PluginsWithMap = {
 };
 
 /**
- * 解析已启用的 Weave 官方 API；未安装 / 未启用 / 无能力时返回 null。
+ * Lấy API chính thức của Weave; trả về null nếu chưa cài, chưa bật hoặc không hỗ trợ.
  */
 export function resolveWeaveOfficialAPI(
 	app: App
@@ -124,8 +124,8 @@ export function resolveWeaveOfficialAPI(
 }
 
 /**
- * 仅当 Weave 可用且具备建卡（或专用词卡）能力时返回 true。
- * 用于决定是否渲染「加入复习」按钮 —— 无能力则完全不画。
+ * Chỉ trả về true khi Weave khả dụng và có thể tạo thẻ (hoặc thẻ từ vựng).
+ * Quyết định có hiển thị nút "Thêm vào ôn tập" hay không.
  */
 export function canSaveVocabularyToWeave(app: App): boolean {
 	const api = resolveWeaveOfficialAPI(app);
@@ -136,7 +136,7 @@ export function canSaveVocabularyToWeave(app: App): boolean {
 	if (caps?.upsertVocabularyTerm === true) {
 		return typeof api.upsertVocabularyTerm === "function";
 	}
-	// 旧版 Weave：至少要有 createCard
+	// Weave bản cũ: ít nhất phải có createCard
 	if (typeof api.createCard === "function") {
 		return caps?.createCard !== false;
 	}
@@ -155,7 +155,7 @@ export function buildVocabularyExternalRef(term: string): string {
 }
 
 /**
- * 词卡正文：正面词形，背面短释义 + fingertip 在线标记（不嵌音频）。
+ * Nội dung thẻ: mặt trước là từ, mặt sau là nghĩa ngắn + dấu hiệu fingertip (không nhúng âm thanh).
  */
 export function buildVocabularyCardContent(input: {
 	term: string;
@@ -184,7 +184,7 @@ export function buildVocabularyCardContent(input: {
 }
 
 /**
- * 将查询词保存为 Weave 词卡。优先 upsertVocabularyTerm；否则回退 createCard / importCards。
+ * Lưu từ thành thẻ Weave. Ưu tiên upsertVocabularyTerm, nếu không có thì dùng importCards / createCard.
  */
 export async function saveVocabularyCardToWeave(
 	app: App,
@@ -192,12 +192,12 @@ export async function saveVocabularyCardToWeave(
 ): Promise<WeaveVocabularyUpsertResult> {
 	const api = resolveWeaveOfficialAPI(app);
 	if (!api) {
-		return { success: false, error: "Weave 未安装或未启用" };
+		return { success: false, error: "Weave chưa được cài hoặc chưa bật" };
 	}
 
 	const term = String(input.term || "").trim();
 	if (!term) {
-		return { success: false, error: "词条为空" };
+		return { success: false, error: "Từ cần lưu đang trống" };
 	}
 
 	const deckName = String(input.deckName || DEFAULT_VOCAB_DECK_NAME).trim() || DEFAULT_VOCAB_DECK_NAME;
@@ -247,7 +247,7 @@ export async function saveVocabularyCardToWeave(
 			};
 		}
 		if (!result.success) {
-			return { success: false, error: result.error || "导入词卡失败" };
+			return { success: false, error: result.error || "Nhập thẻ từ thất bại" };
 		}
 		return {
 			success: true,
@@ -257,7 +257,7 @@ export async function saveVocabularyCardToWeave(
 	}
 
 	if (typeof api.createCard !== "function") {
-		return { success: false, error: "当前 Weave 版本不支持建卡" };
+		return { success: false, error: "Phiên bản Weave hiện tại không hỗ trợ tạo thẻ" };
 	}
 
 	const created = await api.createCard({
@@ -268,7 +268,7 @@ export async function saveVocabularyCardToWeave(
 		sourceFile: input.sourceFile,
 	});
 	if (!created.success) {
-		return { success: false, error: created.error || "创建词卡失败" };
+		return { success: false, error: created.error || "Tạo thẻ từ thất bại" };
 	}
 	return {
 		success: true,
@@ -278,7 +278,7 @@ export async function saveVocabularyCardToWeave(
 }
 
 /**
- * 查找词条是否已在 Weave 生词卡中，并返回所属牌组名。
+ * Tìm xem từ đã có trong thẻ từ vựng Weave chưa và trả về bộ thẻ chứa nó.
  */
 export async function findExistingVocabularyTerm(
 	app: App,
@@ -310,7 +310,7 @@ export async function findExistingVocabularyTerm(
 }
 
 /**
- * 列出可供「加入复习」选择的牌组；失败时回退为默认生词本。
+ * Liệt kê các bộ thẻ có thể chọn; khi lỗi thì chỉ trả về bộ thẻ mặc định.
  */
 export async function listVocabularyDeckChoices(
 	app: App
@@ -335,7 +335,7 @@ export async function listVocabularyDeckChoices(
 				cardCount: deck.cardCount,
 			}))
 			.filter((deck) => deck.name.length > 0)
-			.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+			.sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
 		if (!decks.some((deck) => deck.name === DEFAULT_VOCAB_DECK_NAME)) {
 			decks.unshift({

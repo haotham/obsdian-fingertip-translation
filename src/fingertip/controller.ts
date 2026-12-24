@@ -1,15 +1,16 @@
-import { classifyLookupText, hasCjk } from "./classifier";
+import { classifyLookupText } from "./classifier";
+import type { DictionaryMeaning, DictionaryPhonetics } from "./dictionary";
 import { FingertipPopover } from "./popover";
 import { translateSelection } from "./router";
+import { detectSpeechLang } from "./tts-chunker";
 import { speakSmart, speakWithBrowser, stopAll, type TtsProgressEvent } from "./tts";
 import type { FingertipAccent, FingertipConfig } from "./types";
-import type { YoudaoMeaning, YoudaoPhonetics } from "./youdao";
 
 export interface FingertipPopoverWeavePayload {
   originalText: string;
   text: string;
-  meanings?: YoudaoMeaning[];
-  phonetics?: YoudaoPhonetics;
+  meanings?: DictionaryMeaning[];
+  phonetics?: DictionaryPhonetics;
 }
 
 export interface FingertipHost {
@@ -93,7 +94,7 @@ export class FingertipController {
         ttsService: cfg.ttsService,
         bingVoiceEnUs: cfg.bingVoiceEnUs,
         bingVoiceEnGb: cfg.bingVoiceEnGb,
-        bingVoiceZh: cfg.bingVoiceZh,
+        bingVoiceVi: cfg.bingVoiceVi,
         ttsRate: cfg.ttsRate,
         preferYoudaoHyphenWord:
           this.lastDictPhoneticWord !== null && word.trim().toLowerCase() === this.lastDictPhoneticWord,
@@ -154,7 +155,7 @@ export class FingertipController {
 
     const initialCfg = this.host.getFingertipConfig();
     const initialMode = classifyLookupText(text);
-    const speakLang = hasCjk(text) ? "zh-CN" : "en";
+    const speakLang = detectSpeechLang(text, initialCfg.accent);
     const targetWin = doc.defaultView ?? undefined;
     const anchorX = rect.left + rect.width / 2;
     const anchorY = rect.top;
@@ -162,7 +163,7 @@ export class FingertipController {
     this.popover.show(doc, {
       mode: initialMode,
       loading: true,
-      text: "翻译中…",
+      text: "Đang dịch…",
       originalText: text,
       accent: initialCfg.accent,
       showPhonetic: false,
@@ -201,7 +202,7 @@ export class FingertipController {
     this.popover.show(doc, {
       mode: result.mode,
       direction: result.direction,
-      text: result.translation || result.error || "翻译失败",
+      text: result.translation || result.error || "Dịch thất bại",
       originalText: text,
       speakLang,
       accent: cfg.accent,
@@ -216,7 +217,6 @@ export class FingertipController {
       meanings: result.meanings,
       phonetics: result.phonetics,
       categories: result.categories,
-      phoneticSource: result.phoneticSource,
       onPlayTTS: (word, accent, onLoadingChange, onProgress) =>
         onProgress
           ? this.playTTS(word, accent, targetWin, onLoadingChange, onProgress)

@@ -1,10 +1,11 @@
 import { requestUrl } from "obsidian";
 import { defaultClock } from "../shared";
 import { BING_EDGE_UA, getBingSession } from "./bing-session";
-import { classifyLookupText, hasCjk } from "./classifier";
+import { classifyLookupText } from "./classifier";
 import { fetchEdgeTtsAudio } from "./edge-tts";
 import {
   BING_TTS_MAX_CHARS,
+  detectSpeechLang,
   escapeSsml,
   estimateCharIndexInChunk,
   rateToMultiplier,
@@ -143,9 +144,7 @@ function revokeCurrentUrl(targetWin?: Window): void {
 const BING_MALE_VOICES = new Set<string>([
   "en-US-GuyNeural",
   "en-GB-RyanNeural",
-  "zh-CN-YunxiNeural",
-  "zh-CN-YunyangNeural",
-  "zh-CN-YunjianNeural",
+  "vi-VN-NamMinhNeural",
 ]);
 
 /**
@@ -235,7 +234,7 @@ export function speakWithBrowser(
 
   const progress = beginProgressState(onProgress);
   const utterance = new Utterance(spokenText);
-  utterance.lang = hasCjk(spokenText) ? "zh-CN" : accent === "uk" ? "en-GB" : "en-US";
+  utterance.lang = detectSpeechLang(text, accent);
   utterance.rate = rate ? rateToMultiplier(rate) : 0.9;
   utterance.pitch = 1;
   if (onProgress) {
@@ -494,7 +493,7 @@ export async function speakWithBingNeural(
 }
 
 /**
- * Plays word pronunciation via Youdao audio and sentence/CJK via Bing Neural TTS, with browser TTS fallback.
+ * Plays word pronunciation via Youdao audio and sentence/Vietnamese via Bing Neural TTS, with browser TTS fallback.
  */
 export function speakSmart(
   word: string,
@@ -514,7 +513,6 @@ export function speakSmart(
 
   const trimmed = word.trim();
   const useYoudaoWord =
-    !hasCjk(trimmed) &&
     classifyLookupText(trimmed) === "word" &&
     trimmed.length <= 36 &&
     !shouldBypassYoudaoWord(trimmed, {

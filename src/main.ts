@@ -48,12 +48,12 @@ export default class FingertipTranslationPlugin extends Plugin {
 
     this.addCommand({
       id: "toggle-translation",
-      name: "切换划词查译开关",
+      name: "Bật/tắt dịch khi bôi đen",
       callback: () => {
         const next = !this.settings.enabled;
         void this.saveSettings({ enabled: next })
           .then(() => {
-            new Notice(next ? "已开启划词查译" : "已关闭划词查译");
+            new Notice(next ? "Đã bật dịch khi bôi đen" : "Đã tắt dịch khi bôi đen");
           })
           .catch((error: unknown) => {
             new Notice(error instanceof Error ? error.message : String(error));

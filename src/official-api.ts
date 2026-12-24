@@ -16,7 +16,7 @@ export interface FingertipDictionaryLookupResult {
   meanings?: Array<{ pos: string; def: string }>;
   phonetics?: { us?: string; uk?: string };
   categories?: string[];
-  source?: "plus" | "webpage" | "bing" | "mymemory";
+  source?: "google" | "bing" | "mymemory";
   error?: string;
 }
 
@@ -29,7 +29,7 @@ export interface FingertipOfficialAPIInfo {
   };
 }
 
-/** 供 Weave 等宿主只读遵循的发音/词典偏好（不暴露写设置） */
+/** Tùy chọn phát âm/từ điển chỉ đọc cho các plugin khác như Weave */
 export interface FingertipPlaybackPrefs {
   autoPlayTTS: boolean;
   accent: FingertipAccent;
@@ -51,7 +51,7 @@ export interface FingertipOfficialAPI {
       toLang?: string;
     },
   ): Promise<FingertipDictionaryLookupResult>;
-  /** accent 省略时使用插件「发音口音」设置 */
+  /** Bỏ trống accent thì dùng giọng đã chọn trong cài đặt */
   speak(term: string, options?: { accent?: FingertipAccent }): void;
   shouldAutoPlay(): boolean;
   parseMarker(content: string): { term: string } | null;
@@ -77,6 +77,7 @@ export function createFingertipOfficialAPI(input: {
         autoPlayTTS: Boolean(settings.autoPlayTTS),
         accent: settings.accent === "uk" ? "uk" : "us",
         ttsService: settings.ttsService,
+        // Giữ giá trị "youdao" để tương thích với Weave: lookup() coi đây là tuyến tra mặc định (Anh - Việt).
         translationService: "youdao",
         showPhonetic: settings.showPhonetic !== false,
         phoneticMode: settings.phoneticMode === "single" ? "single" : "both",
@@ -103,7 +104,7 @@ export function createFingertipOfficialAPI(input: {
           ok: false,
           term: "",
           translation: "",
-          error: "词条为空",
+          error: "Từ cần tra đang trống",
         };
       }
 
@@ -143,7 +144,7 @@ export function createFingertipOfficialAPI(input: {
             meanings: result.meanings,
             phonetics: result.phonetics,
             categories: result.categories,
-            source: result.phoneticSource,
+            source: result.engineId === "microsoft" ? "bing" : result.engineId,
             error: result.error,
           };
         }
@@ -155,7 +156,7 @@ export function createFingertipOfficialAPI(input: {
           meanings: result.meanings,
           phonetics: result.phonetics,
           categories: result.categories,
-          source: result.phoneticSource,
+          source: result.engineId === "microsoft" ? "bing" : result.engineId,
         };
       } catch (error) {
         return {

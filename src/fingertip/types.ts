@@ -4,25 +4,19 @@ export type FingertipTriggerMode = "ctrl" | "auto";
 export type FingertipTtsService = "youdao" | "bing" | "browser";
 export type FingertipAccent = "us" | "uk";
 export type FingertipPhoneticMode = "single" | "both";
-export type FingertipSentenceEngine = "auto" | "youdao" | "microsoft" | "tencent" | "google";
+export type FingertipSentenceEngine = "auto" | "google" | "microsoft" | "mymemory";
 export type FingertipBingVoiceEnUs = "en-US-AriaNeural" | "en-US-JennyNeural" | "en-US-GuyNeural";
 export type FingertipBingVoiceEnGb = "en-GB-SoniaNeural" | "en-GB-RyanNeural";
-export type FingertipBingVoiceZh =
-  | "zh-CN-XiaoxiaoNeural"
-  | "zh-CN-YunxiNeural"
-  | "zh-CN-XiaoyiNeural"
-  | "zh-CN-YunyangNeural"
-  | "zh-CN-YunjianNeural";
+export type FingertipBingVoiceVi = "vi-VN-HoaiMyNeural" | "vi-VN-NamMinhNeural";
 export type FingertipTtsRate = "-20%" | "-10%" | "+0%" | "+10%" | "+20%";
 
 export const FINGERTIP_MAX_SENTENCE_LENGTH = 2000;
 
 const SENTENCE_ENGINES = new Set<FingertipSentenceEngine>([
   "auto",
-  "youdao",
-  "microsoft",
-  "tencent",
   "google",
+  "microsoft",
+  "mymemory",
 ]);
 const TTS_SERVICES = new Set<FingertipTtsService>(["youdao", "bing", "browser"]);
 const EN_US_VOICES = new Set<FingertipBingVoiceEnUs>([
@@ -31,13 +25,7 @@ const EN_US_VOICES = new Set<FingertipBingVoiceEnUs>([
   "en-US-GuyNeural",
 ]);
 const EN_GB_VOICES = new Set<FingertipBingVoiceEnGb>(["en-GB-SoniaNeural", "en-GB-RyanNeural"]);
-const ZH_VOICES = new Set<FingertipBingVoiceZh>([
-  "zh-CN-XiaoxiaoNeural",
-  "zh-CN-YunxiNeural",
-  "zh-CN-XiaoyiNeural",
-  "zh-CN-YunyangNeural",
-  "zh-CN-YunjianNeural",
-]);
+const VI_VOICES = new Set<FingertipBingVoiceVi>(["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"]);
 const TTS_RATES = new Set<FingertipTtsRate>(["-20%", "-10%", "+0%", "+10%", "+20%"]);
 
 export interface FingertipConfig {
@@ -47,7 +35,7 @@ export interface FingertipConfig {
   ttsService: FingertipTtsService;
   bingVoiceEnUs: FingertipBingVoiceEnUs;
   bingVoiceEnGb: FingertipBingVoiceEnGb;
-  bingVoiceZh: FingertipBingVoiceZh;
+  bingVoiceVi: FingertipBingVoiceVi;
   ttsRate: FingertipTtsRate;
   autoPlayTTS: boolean;
   accent: FingertipAccent;
@@ -63,7 +51,7 @@ export const FINGERTIP_DEFAULTS: FingertipConfig = {
   ttsService: "youdao",
   bingVoiceEnUs: "en-US-AriaNeural",
   bingVoiceEnGb: "en-GB-SoniaNeural",
-  bingVoiceZh: "zh-CN-XiaoxiaoNeural",
+  bingVoiceVi: "vi-VN-HoaiMyNeural",
   ttsRate: "+0%",
   autoPlayTTS: false,
   accent: "us",
@@ -97,10 +85,10 @@ export function fingertipData(raw: unknown): FingertipConfig {
       typeof raw.bingVoiceEnGb === "string" && EN_GB_VOICES.has(raw.bingVoiceEnGb as FingertipBingVoiceEnGb)
         ? (raw.bingVoiceEnGb as FingertipBingVoiceEnGb)
         : FINGERTIP_DEFAULTS.bingVoiceEnGb,
-    bingVoiceZh:
-      typeof raw.bingVoiceZh === "string" && ZH_VOICES.has(raw.bingVoiceZh as FingertipBingVoiceZh)
-        ? (raw.bingVoiceZh as FingertipBingVoiceZh)
-        : FINGERTIP_DEFAULTS.bingVoiceZh,
+    bingVoiceVi:
+      typeof raw.bingVoiceVi === "string" && VI_VOICES.has(raw.bingVoiceVi as FingertipBingVoiceVi)
+        ? (raw.bingVoiceVi as FingertipBingVoiceVi)
+        : FINGERTIP_DEFAULTS.bingVoiceVi,
     ttsRate:
       typeof raw.ttsRate === "string" && TTS_RATES.has(raw.ttsRate as FingertipTtsRate)
         ? (raw.ttsRate as FingertipTtsRate)

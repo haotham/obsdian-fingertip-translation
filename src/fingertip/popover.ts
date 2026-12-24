@@ -8,13 +8,14 @@ import {
   type HighlightToken,
   type TtsHighlighter,
 } from "./popover-highlighter";
+import type { TranslationDirection } from "./classifier";
+import type { DictionaryMeaning, DictionaryPhonetics } from "./dictionary";
 import type { TtsProgressEvent } from "./tts-chunker";
 import type { FingertipAccent, FingertipPhoneticMode } from "./types";
-import type { YoudaoMeaning, YoudaoPhonetics } from "./youdao";
 
 export interface FingertipPopoverOptions {
   mode?: "word" | "sentence";
-  direction?: "en2zh" | "zh2en";
+  direction?: TranslationDirection;
   loading?: boolean;
   text: string;
   originalText?: string;
@@ -28,10 +29,9 @@ export interface FingertipPopoverOptions {
   isFallback?: boolean;
   x: number;
   y: number;
-  meanings?: YoudaoMeaning[];
-  phonetics?: YoudaoPhonetics;
+  meanings?: DictionaryMeaning[];
+  phonetics?: DictionaryPhonetics;
   categories?: string[];
-  phoneticSource?: "plus" | "webpage";
   onPlayTTS: (
     word: string,
     accent: FingertipAccent,
@@ -142,7 +142,7 @@ export class FingertipPopover {
     if (!isLoading && options.originalText && options.speakLang && phoneticEntries.length === 0) {
       const origText = options.originalText;
       headerDiv.appendChild(
-        createTtsButton(doc, "fingertip-translation-tts", 16, "点击发音", (setLoading) =>
+        createTtsButton(doc, "fingertip-translation-tts", 16, "Nghe phát âm", (setLoading) =>
           options.onPlayTTS(
             origText,
             options.accent,
@@ -167,7 +167,6 @@ export class FingertipPopover {
             "phonetic-item",
             entry.text,
             entry.accent,
-            options.phoneticSource,
             (setLoading) => options.onPlayTTS(origText, entry.accent, setLoading),
           );
         }
@@ -182,7 +181,6 @@ export class FingertipPopover {
             "phonetic-line",
             entry.text,
             entry.accent,
-            options.phoneticSource,
             (setLoading) => options.onPlayTTS(origText, entry.accent, setLoading),
           );
         }
@@ -205,7 +203,7 @@ export class FingertipPopover {
     if (isLoading) {
       const loadingDiv = element(doc, "div", "popover-loading");
       const dot = element(doc, "span", "popover-loading-dot");
-      const label = element(doc, "span", "", options.text || "翻译中…");
+      const label = element(doc, "span", "", options.text || "Đang dịch…");
       loadingDiv.append(dot, label);
       contentDiv.appendChild(loadingDiv);
     } else if (options.meanings && options.meanings.length > 0) {
@@ -221,7 +219,7 @@ export class FingertipPopover {
         contentDiv.appendChild(transDiv);
       }
     } else if (isSentence) {
-      const highlightTranslation = options.direction === "zh2en" && !options.hasError;
+      const highlightTranslation = options.direction === "vi2en" && !options.hasError;
       const transTokens: HighlightToken[] = [];
       const lineRe = /[^\r\n]+/g;
       let lineMatch: RegExpExecArray | null;
@@ -260,13 +258,13 @@ export class FingertipPopover {
         doc,
         "span",
         options.isFallback ? "popover-engine-tag is-fallback" : "popover-engine-tag",
-        options.engineLabel || "整句翻译",
+        options.engineLabel || "Dịch câu",
       );
 
       const copyBtn = element(doc, "button", "popover-copy-btn");
       copyBtn.type = "button";
-      copyBtn.title = "复制译文";
-      const copyLabel = element(doc, "span", "", "复制");
+      copyBtn.title = "Sao chép bản dịch";
+      const copyLabel = element(doc, "span", "", "Sao chép");
       copyBtn.append(createCopyIcon(doc), copyLabel);
 
       let copyResetTimer: number | null = null;
@@ -290,26 +288,26 @@ export class FingertipPopover {
             // Clipboard permissions may fail in restricted contexts; still give non-blocking UI feedback.
           }
           copyBtn.classList.add("is-copied");
-          copyLabel.textContent = "已复制";
+          copyLabel.textContent = "Đã chép";
           if (copyResetTimer !== null) {
             win.clearTimeout(copyResetTimer);
           }
           copyResetTimer = win.setTimeout(() => {
             copyResetTimer = null;
             copyBtn.classList.remove("is-copied");
-            copyLabel.textContent = "复制";
+            copyLabel.textContent = "Sao chép";
           }, 1500);
         })();
       });
 
       const actionsDiv = element(doc, "div", "popover-footer-actions");
-      if (options.direction === "zh2en") {
+      if (options.direction === "vi2en") {
         actionsDiv.appendChild(
           createTtsButton(
             doc,
             "fingertip-translation-tts popover-translation-tts",
             14,
-            "点击朗读英文译文",
+            "Đọc bản dịch tiếng Anh",
             (setLoading) =>
               options.onPlayTTS(
                 options.text,

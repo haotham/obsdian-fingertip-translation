@@ -1,3 +1,12 @@
+# Chưa phát hành
+
+Chuyển plugin từ dịch Anh - Trung sang Anh - Việt:
+
+- **Tra từ**: nghĩa tiếng Việt theo từ loại từ Google Dịch; Youdao chỉ còn dùng cho phiên âm và âm thanh.
+- **Dịch câu**: Tự động (Google → Microsoft → MyMemory) hoặc chọn cố định một nguồn. Bỏ Youdao và Tencent; cấu hình cũ dùng hai nguồn này được chuyển về Tự động.
+- **Phát âm**: thêm giọng tiếng Việt Hoài My và Nam Minh, thay cho phần chọn giọng tiếng Trung.
+- **Giao diện**: toàn bộ chuyển sang tiếng Việt. Bộ thẻ Weave mặc định đổi thành "Sổ từ vựng".
+
 # 1.3.1
 
 统一 GitHub Actions 自动化发布逻辑与发布说明规则：

@@ -26,15 +26,15 @@ async function saveCurrentTermToWeave(
 
   button.disabled = true;
   const labelEl = button.querySelector("span");
-  const previousLabel = labelEl?.textContent || "加入复习";
+  const previousLabel = labelEl?.textContent || "Thêm vào ôn tập";
   if (labelEl) {
-    labelEl.textContent = "保存中…";
+    labelEl.textContent = "Đang lưu…";
   }
 
   const glossFromMeanings = (payload.meanings || [])
     .map((m) => (m.pos ? `${m.pos} ${m.def}` : m.def).trim())
     .filter(Boolean)
-    .join("；");
+    .join("; ");
   const gloss = glossFromMeanings || String(payload.text || "").trim();
   const phonetic = payload.phonetics?.us || payload.phonetics?.uk || undefined;
   const targetDeck = String(deckName || DEFAULT_VOCAB_DECK_NAME).trim() || DEFAULT_VOCAB_DECK_NAME;
@@ -47,7 +47,7 @@ async function saveCurrentTermToWeave(
       deckName: targetDeck,
     });
     if (!result.success) {
-      new Notice(result.error || "加入 Weave 失败");
+      new Notice(result.error || "Không thêm được vào Weave");
       if (labelEl) {
         labelEl.textContent = previousLabel;
       }
@@ -56,23 +56,23 @@ async function saveCurrentTermToWeave(
     }
 
     deckBadge.hidden = false;
-    deckBadge.textContent = `已在：${targetDeck}`;
-    deckBadge.title = `该词已在牌组「${targetDeck}」中`;
+    deckBadge.textContent = `Đã có trong: ${targetDeck}`;
+    deckBadge.title = `Từ này đã có trong bộ thẻ "${targetDeck}"`;
     if (result.created === false && !result.updated) {
-      new Notice(`「${term}」已在「${targetDeck}」中`);
+      new Notice(`"${term}" đã có trong "${targetDeck}"`);
     } else if (result.updated) {
-      new Notice(`已更新「${term}」→ ${targetDeck}`);
+      new Notice(`Đã cập nhật "${term}" → ${targetDeck}`);
     } else {
-      new Notice(`已加入「${targetDeck}」：${term}`);
+      new Notice(`Đã thêm vào "${targetDeck}": ${term}`);
     }
     if (labelEl) {
-      labelEl.textContent = "更换牌组";
+      labelEl.textContent = "Đổi bộ thẻ";
     }
-    button.title = "选择牌组（可更换）";
+    button.title = "Chọn bộ thẻ khác";
     button.disabled = false;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    new Notice(`加入 Weave 失败：${message}`);
+    new Notice(`Không thêm được vào Weave: ${message}`);
     if (labelEl) {
       labelEl.textContent = previousLabel;
     }
@@ -134,8 +134,8 @@ export function mountWeavePopoverActions(
 
   const saveBtn = element(doc, "button", "fingertip-weave-save-btn clickable-icon");
   saveBtn.type = "button";
-  saveBtn.setAttribute("aria-label", "加入 Weave 复习");
-  saveBtn.title = "选择牌组后加入复习";
+  saveBtn.setAttribute("aria-label", "Thêm vào ôn tập Weave");
+  saveBtn.title = "Chọn bộ thẻ để thêm vào ôn tập";
 
   const icon = svgElement(doc, "svg", {
     viewBox: "0 0 24 24",
@@ -144,7 +144,7 @@ export function mountWeavePopoverActions(
     fill: "currentColor",
   });
   icon.appendChild(svgElement(doc, "path", { d: BOOK_ICON_PATH }));
-  const saveLabel = element(doc, "span", "", "加入复习");
+  const saveLabel = element(doc, "span", "", "Thêm vào ôn tập");
   saveBtn.append(icon, saveLabel);
 
   void findExistingVocabularyTerm(app, term).then((existing) => {
@@ -153,10 +153,10 @@ export function mountWeavePopoverActions(
     }
     if (existing?.deckName) {
       deckBadge.hidden = false;
-      deckBadge.textContent = `已在：${existing.deckName}`;
-      deckBadge.title = `该词已在牌组「${existing.deckName}」中`;
-      saveLabel.textContent = "更换牌组";
-      saveBtn.title = "选择牌组（可更换）";
+      deckBadge.textContent = `Đã có trong: ${existing.deckName}`;
+      deckBadge.title = `Từ này đã có trong bộ thẻ "${existing.deckName}"`;
+      saveLabel.textContent = "Đổi bộ thẻ";
+      saveBtn.title = "Chọn bộ thẻ khác";
     }
   });
 

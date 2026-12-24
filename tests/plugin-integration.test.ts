@@ -139,13 +139,14 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
 
   test("ctrl/auto 触发、命令开关控制、Escape 与外部点击关闭", async () => {
     const { plugin, commands } = createTestPlugin();
-    setRequestHandler(async () => ({
-      status: 200,
-      json: {
-        simple: { query: "test", word: [{ usphone: "test", ukphone: "test" }] },
-        ec: { exam_type: ["CET4"], word: { trs: [{ pos: "n.", tran: "测试" }] } },
-      },
-    }));
+    setRequestHandler(async (opts) =>
+      (opts as { url: string }).url.includes("dict.youdao.com")
+        ? {
+            status: 200,
+            json: { simple: { word: [{ usphone: "test", ukphone: "test" }] }, ec: { exam_type: ["CET4"] } },
+          }
+        : { status: 200, json: [[["thử", "test"]], [["noun", ["bài kiểm tra"]]], "en"] },
+    );
 
     await plugin.onload();
     plugin.watchDocument(document);
@@ -182,7 +183,7 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
     toggleCmd!.callback();
     await vi.waitFor(() => {
       expect(plugin.settings.enabled).toBe(false);
-      expect(noticeMessages).toContain("已关闭划词查译");
+      expect(noticeMessages).toContain("Đã tắt dịch khi bôi đen");
     });
 
     const reqSpy = vi.fn(async () => ({ status: 200, json: {} }));
@@ -202,8 +203,8 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
         listDecks: async () => ({
           success: true,
           decks: [
-            { id: "d1", name: "生词本" },
-            { id: "d2", name: "技术英语" },
+            { id: "d1", name: "Sổ từ vựng" },
+            { id: "d2", name: "Tiếng Anh kỹ thuật" },
           ],
         }),
         listVocabularyTerms: async () => ({
@@ -224,15 +225,14 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
           status: 200,
           json: {
             simple: { query: "resilient", word: [{ usphone: "rɪˈzɪliənt", ukphone: "rɪˈzɪliənt" }] },
-            ec: { word: { trs: [{ pos: "adj.", tran: "有弹性的" }] } },
           },
         };
       }
-      if (req.url.includes("dict.youdao.com/jsonapi_s")) {
-        return {
-          status: 200,
-          json: { fanyi: { tran: "构建高可用的路由器。" } },
-        };
+      if (req.url.includes("translate.googleapis.com") && req.url.includes("q=resilient")) {
+        return { status: 200, json: [[["kiên cường", "resilient"]], [["adjective", ["kiên cường"]]], "en"] };
+      }
+      if (req.url.includes("translate.googleapis.com")) {
+        return { status: 200, json: [[["Xây dựng bộ định tuyến bền bỉ.", "source"]], null, "en"] };
       }
       throw new Error(`unexpected url: ${req.url}`);
     });
@@ -267,19 +267,19 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
 
     // 选择「技术英语」牌组并写入
     const techDeckItem = [...menuEl.querySelectorAll<HTMLElement>(".menu-item")].find(
-      (item) => item.textContent === "技术英语",
+      (item) => item.textContent === "Tiếng Anh kỹ thuật",
     )!;
     techDeckItem.click();
     await vi.waitFor(() => {
       expect(upsertCalls).toHaveLength(1);
-      expect(wordPopover.querySelector(".popover-weave-deck")?.textContent).toBe("已在：技术英语");
-      expect(wordSaveBtn!.textContent).toContain("更换牌组");
+      expect(wordPopover.querySelector(".popover-weave-deck")?.textContent).toBe("Đã có trong: Tiếng Anh kỹ thuật");
+      expect(wordSaveBtn!.textContent).toContain("Đổi bộ thẻ");
     });
     expect(upsertCalls[0]).toMatchObject({
       term: "resilient",
-      gloss: "adj. 有弹性的",
+      gloss: "tính từ kiên cường",
       phonetic: "rɪˈzɪliənt",
-      deckName: "技术英语",
+      deckName: "Tiếng Anh kỹ thuật",
     });
 
     // 2. sentence 模式下 .popover-actions 位于 .popover-footer 下方
@@ -336,9 +336,12 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
           status: 200,
           json: {
             simple: { query: "apple", word: [{ usphone: "ˈæpl", ukphone: "ˈæpl" }] },
-            ec: { exam_type: ["CET4"], word: { trs: [{ pos: "n.", tran: "苹果" }] } },
+            ec: { exam_type: ["CET4"] },
           },
         };
+      }
+      if (req.url.includes("translate.googleapis.com")) {
+        return { status: 200, json: [[["táo", "apple"]], [["noun", ["quả táo"]]], "en"] };
       }
       if (req.url.includes("edge.microsoft.com/translate/translatetext")) {
         return { status: 200, json: [{ translations: [{ text: "微软译文" }] }] };
@@ -356,7 +359,7 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
     expect(ydRes).toMatchObject({
       ok: true,
       term: "apple",
-      source: "plus",
+      source: "google",
       categories: ["CET4"],
     });
 
@@ -396,13 +399,12 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
     expect(root.querySelector(".ft-status-card")).not.toBeNull();
 
     const selects = [...root.querySelectorAll<HTMLSelectElement>("select")];
-    const sentenceSelect = selects.find((s) => [...s.options].some((o) => o.value === "tencent"))!;
+    const sentenceSelect = selects.find((s) => [...s.options].some((o) => o.value === "mymemory"))!;
     expect([...sentenceSelect.options].map((o) => o.value)).toEqual([
       "auto",
-      "youdao",
-      "microsoft",
-      "tencent",
       "google",
+      "microsoft",
+      "mymemory",
     ]);
 
     // 切换 TTS 为 browser 时隐藏微软神经音色子区域

@@ -1,10 +1,10 @@
-import { hasCjk } from "./classifier";
+import { hasCjk, isVietnamese } from "./classifier";
 import {
   FINGERTIP_DEFAULTS,
   type FingertipAccent,
   type FingertipBingVoiceEnGb,
   type FingertipBingVoiceEnUs,
-  type FingertipBingVoiceZh,
+  type FingertipBingVoiceVi,
   type FingertipTtsRate,
   type FingertipTtsService,
 } from "./types";
@@ -26,7 +26,7 @@ export interface BingTtsOptions {
   ttsService?: FingertipTtsService;
   bingVoiceEnUs?: FingertipBingVoiceEnUs;
   bingVoiceEnGb?: FingertipBingVoiceEnGb;
-  bingVoiceZh?: FingertipBingVoiceZh;
+  bingVoiceVi?: FingertipBingVoiceVi;
   ttsRate?: FingertipTtsRate;
   preferYoudaoHyphenWord?: boolean;
   onLoadingChange?: (loading: boolean) => void;
@@ -194,13 +194,16 @@ export function splitTextForBingTts(text: string, maxChars = BING_TTS_MAX_CHARS)
   return splitTextForBingTtsWithOffsets(text, maxChars).map((chunk) => chunk.text);
 }
 
+const WORD_CHAR_RE = /[\p{Script=Latin}\p{M}0-9]/u;
+
 function getCharSpeakWeight(ch: string): number {
   if (/\s/.test(ch)) return 0.15;
   if (/[.!?。！？]/.test(ch)) return 3.2;
   if (/[,;:，；、：]/.test(ch)) return 2.0;
   if (/[0-9]/.test(ch)) return 1.8;
   if (/[\u3400-\u9fff\uf900-\ufaff]/.test(ch)) return 2.2;
-  if (/[A-Za-z]/.test(ch)) return 1.0;
+  if (/\p{M}/u.test(ch)) return 0;
+  if (/\p{Script=Latin}/u.test(ch)) return 1.0;
   return 0.4;
 }
 
@@ -232,19 +235,28 @@ export function estimateCharIndexInChunk(chunkText: string, ratio: number): numb
     }
   }
 
-  if (idx < chunkText.length && /[A-Za-z0-9]/.test(chunkText[idx - 1]!)) {
-    while (idx < chunkText.length && /[A-Za-z0-9]/.test(chunkText[idx]!)) {
+  if (idx < chunkText.length && WORD_CHAR_RE.test(chunkText[idx - 1]!)) {
+    while (idx < chunkText.length && WORD_CHAR_RE.test(chunkText[idx]!)) {
       idx++;
     }
-    if (idx + 1 < chunkText.length && /['’-]/.test(chunkText[idx]!) && /[A-Za-z0-9]/.test(chunkText[idx + 1]!)) {
+    if (idx + 1 < chunkText.length && /['’-]/.test(chunkText[idx]!) && WORD_CHAR_RE.test(chunkText[idx + 1]!)) {
       idx++;
-      while (idx < chunkText.length && /[A-Za-z0-9]/.test(chunkText[idx]!)) {
+      while (idx < chunkText.length && WORD_CHAR_RE.test(chunkText[idx]!)) {
         idx++;
       }
     }
   }
 
   return Math.min(chunkText.length, idx);
+}
+
+/**
+ * Picks the speech language tag for a text: Vietnamese, Chinese, or English in the preferred accent.
+ */
+export function detectSpeechLang(text: string, accent: FingertipAccent): "vi-VN" | "zh-CN" | "en-GB" | "en-US" {
+  if (isVietnamese(text)) return "vi-VN";
+  if (hasCjk(text)) return "zh-CN";
+  return accent === "uk" ? "en-GB" : "en-US";
 }
 
 /**
@@ -255,11 +267,12 @@ export function resolveBingVoice(
   accent: FingertipAccent = "us",
   options?: BingTtsOptions,
 ): { lang: string; voice: string } {
-  if (hasCjk(text)) {
-    return {
-      lang: "zh-CN",
-      voice: options?.bingVoiceZh ?? FINGERTIP_DEFAULTS.bingVoiceZh,
-    };
+  const lang = detectSpeechLang(text, accent);
+  if (lang === "vi-VN") {
+    return { lang, voice: options?.bingVoiceVi ?? FINGERTIP_DEFAULTS.bingVoiceVi };
+  }
+  if (lang === "zh-CN") {
+    return { lang, voice: "zh-CN-XiaoxiaoNeural" };
   }
   if (accent === "uk") {
     return {
