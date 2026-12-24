@@ -183,6 +183,20 @@ describe("Tra từ Anh - Việt", () => {
     expect(await lookupPhonetics("apple")).toEqual({});
   });
 
+  test("Google lỗi khi tra từ thì chuyển thẳng sang Microsoft, không gọi lại Google", async () => {
+    const hosts: string[] = [];
+    setRequestHandler(async (opts) => {
+      const host = new URL((opts as { url: string }).url).hostname;
+      hosts.push(host);
+      return host === "edge.microsoft.com"
+        ? { status: 200, json: [{ translations: [{ text: "quả táo" }] }] }
+        : { status: 429, json: {} };
+    });
+    expect((await translateSelection("apple", { sentenceEngine: "auto" })).translation).toBe("quả táo");
+    expect(hosts.filter((h) => h === "translate.googleapis.com")).toHaveLength(1);
+    expect(hosts.at(-1)).toBe("edge.microsoft.com");
+  });
+
   test("translateSelection vẫn trả nghĩa khi thiếu phiên âm, và giữ phiên âm khi Google lỗi", async () => {
     setRequestHandler(async (opts) => {
       const { url } = opts as { url: string };
@@ -327,7 +341,7 @@ describe("词句分类、中英方向识别与句子引擎", () => {
 
     expect(classifyLookupText("xin chào")).toBe("sentence");
 
-    for (const vi of ["Xin chào thế giới", "cà phê", "Mai tôi có design review", "Đường", "được", "TIẾNG VIỆT", "nghiêng"]) {
+    for (const vi of ["Xin chào thế giới", "cà phê", "Mai tôi có design review", "Đường", "được", "TIẾNG VIỆT", "nghiêng", "Nam đi xem phim", "Anh em ta đi ra", "Cho tôi xin file PDF"]) {
       expect(isVietnamese(vi), vi).toBe(true);
       expect(isVietnamese(vi.normalize("NFD")), `${vi} (NFD)`).toBe(true);
       expect(detectDirection(vi), vi).toBe("vi2en");
@@ -338,6 +352,8 @@ describe("词句分类、中英方向识别与句子引擎", () => {
       "a résumé",
       "naïve",
       "I met Nguyễn at school",
+      "I love phở",
+      "Hà Nội is the capital of Vietnam",
       "déjà vu, très bien",
       "你好世界",
       "12345!",

@@ -75,11 +75,14 @@ async function runFreeChain(
   text: string,
   direction: TranslationDirection,
   signal?: AbortSignal,
+  skipGoogle = false,
 ): Promise<SentenceTranslationResult> {
-  try {
-    return await translateGoogle(text, direction, signal);
-  } catch (googleErr) {
-    if (isCancelled(googleErr, signal)) throw googleErr;
+  if (!skipGoogle) {
+    try {
+      return await translateGoogle(text, direction, signal);
+    } catch (googleErr) {
+      if (isCancelled(googleErr, signal)) throw googleErr;
+    }
   }
   try {
     return await translateMicrosoft(text, direction, signal);
@@ -99,6 +102,7 @@ async function runFreeChain(
 async function runSentenceRoute(
   text: string,
   options: TranslateSelectionOptions,
+  skipGoogle = false,
 ): Promise<FingertipLookupResult> {
   const direction = detectDirection(text);
   const { sentenceEngine, signal } = options;
@@ -112,7 +116,7 @@ async function runSentenceRoute(
     } else if (sentenceEngine === "mymemory") {
       res = await translateMyMemory(text, direction, signal);
     } else {
-      res = await runFreeChain(text, direction, signal);
+      res = await runFreeChain(text, direction, signal, skipGoogle);
     }
 
     return {
@@ -180,7 +184,8 @@ export async function translateSelection(
   }
 
   // Không có mục từ điển: dịch như câu, nhưng vẫn giữ giao diện tra từ nếu có phiên âm.
-  const plain = await runSentenceRoute(sentenceText, options);
+  // Google vừa lỗi ở bước tra từ thì chế độ tự động đi thẳng sang nguồn dự phòng, tránh chờ thêm một lượt.
+  const plain = await runSentenceRoute(sentenceText, options, dictionary === null);
   if (plain.error || plain.cancelled || !phonetics) {
     return plain;
   }

@@ -11,8 +11,13 @@ const VIETNAMESE_VOWELS = "aàáảãạăằắẳẵặâầấẩẫậeèé�
 const VIETNAMESE_SYLLABLE_RE = new RegExp(
   `^(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnprstvx])?[${VIETNAMESE_VOWELS}]{1,3}(?:ch|ng|nh|[cmnpt])?$`,
 );
-/** Share of accented Vietnamese syllables above which text counts as Vietnamese (mixed "Mai tôi có design review" = 0.4). */
-const VIETNAMESE_WORD_RATIO = 0.3;
+/** Common unaccented Vietnamese words that are not English. They only count next to an accented word. */
+const UNACCENTED_VIETNAMESE_WORDS = new Set<string>([
+  "anh", "cho", "chung", "em", "hai", "khi", "khoa", "mai", "nay", "ngay", "nghe", "nhanh", "nhau",
+  "qua", "ra", "sao", "sau", "theo", "trong", "xem", "xin", "xong",
+]);
+/** Share of Vietnamese words above which text counts as Vietnamese (mixed "Mai tôi có design review" = 0.6). */
+const VIETNAMESE_WORD_RATIO = 0.35;
 const ENGLISH_WORD_OR_PHRASE_RE =
   /^[A-Za-z]+(?:[-'][A-Za-z]+)*(?:\s+[A-Za-z]+(?:[-'][A-Za-z]+)*){0,2}$/;
 const COMPOUND_IDENTIFIER_RE = /^[A-Za-z0-9]+(?:[_‐‑-][A-Za-z0-9]+)*$/;
@@ -75,16 +80,24 @@ export function hasCjk(text: string): boolean {
 }
 
 /**
- * Checks whether text is Vietnamese, based on the share of words that are accented Vietnamese syllables.
+ * Checks whether text is Vietnamese, based on accented Vietnamese syllables. Short sentences with few
+ * accents ("Nam đi xem phim") also match when Vietnamese words outnumber words that cannot be Vietnamese syllables.
  * Unaccented Vietnamese cannot be told apart from English and is not detected.
  */
 export function isVietnamese(text: string): boolean {
   const words = text.normalize("NFC").toLowerCase().match(LATIN_WORD_RE) ?? [];
   if (words.length === 0) return false;
-  const vietnamese = words.filter(
-    (word) => VIETNAMESE_LETTER_RE.test(word) && VIETNAMESE_SYLLABLE_RE.test(word),
-  ).length;
-  return vietnamese / words.length >= VIETNAMESE_WORD_RATIO;
+  let accented = 0;
+  let unaccented = 0;
+  let foreign = 0;
+  for (const word of words) {
+    if (!VIETNAMESE_SYLLABLE_RE.test(word)) foreign++;
+    else if (VIETNAMESE_LETTER_RE.test(word)) accented++;
+    else if (UNACCENTED_VIETNAMESE_WORDS.has(word)) unaccented++;
+  }
+  if (accented === 0) return false;
+  const vietnamese = accented + unaccented;
+  return vietnamese / words.length >= VIETNAMESE_WORD_RATIO || vietnamese > foreign;
 }
 
 /**
