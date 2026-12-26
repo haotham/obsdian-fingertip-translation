@@ -2,7 +2,7 @@
  * Fingertip Translation Plugin Styles
  */
 
-/* ── 1. 划词翻译悬浮窗（作用域严格限定在 .fingertip-translation-popover） ── */
+/* ── 1. Cửa sổ dịch (chỉ áp dụng trong .fingertip-translation-popover) ── */
 
 .fingertip-translation-popover {
   position: fixed;
@@ -174,15 +174,6 @@
   content: "]";
 }
 
-.fingertip-translation-popover .phonetic-text.plain {
-  font-style: normal;
-}
-
-.fingertip-translation-popover .phonetic-text.plain::before,
-.fingertip-translation-popover .phonetic-text.plain::after {
-  content: none;
-}
-
 .fingertip-translation-popover .phonetic-accent {
   font-size: 10px;
   color: var(--text-faint);
@@ -217,12 +208,6 @@
   white-space: nowrap;
 }
 
-.fingertip-translation-popover .category-tag[data-level="中考"],
-.fingertip-translation-popover .category-tag[data-level="高考"] {
-  background: rgba(91, 163, 192, 0.15);
-  color: #5ba3c0;
-}
-
 .fingertip-translation-popover .category-tag[data-level="CET4"],
 .fingertip-translation-popover .category-tag[data-level="CET6"] {
   background: rgba(150, 120, 200, 0.15);
@@ -240,11 +225,6 @@
 .fingertip-translation-popover .category-tag[data-level="GRE"] {
   background: rgba(220, 100, 100, 0.15);
   color: #dc6464;
-}
-
-.fingertip-translation-popover .category-tag[data-level="考研"] {
-  background: rgba(80, 160, 100, 0.15);
-  color: #50a064;
 }
 
 .fingertip-translation-popover.fingertip-mode-sentence {
@@ -348,6 +328,7 @@
 .fingertip-translation-popover .popover-engine-tag.is-fallback {
   color: var(--text-warning);
   background: rgba(217, 155, 38, 0.14);
+  white-space: normal;
 }
 
 .fingertip-translation-popover button.popover-copy-btn {
@@ -399,7 +380,7 @@
   color: var(--text-normal);
 }
 
-/* ── 2. Weave 可选集成操作栏（仅当检测到 Weave 时渲染） ── */
+/* ── 2. Thanh thao tác Weave (chỉ hiện khi có Weave) ── */
 
 .fingertip-translation-popover .popover-actions {
   display: flex;
@@ -457,7 +438,7 @@
   flex-shrink: 0;
 }
 
-/* ── 3. 设置页卡片式布局（作用域严格限定在 .ft-settings） ── */
+/* ── 3. Bố cục thẻ của trang cài đặt (chỉ áp dụng trong .ft-settings) ── */
 
 .ft-settings {
   display: flex;
@@ -590,7 +571,7 @@
   min-width: 240px;
 }
 
-.ft-settings .setting-item.ft-control-combo .setting-item-control > :is(input[type="text"], select.dropdown) {
+.ft-settings .setting-item.ft-control-combo .setting-item-control > :is(input[type="text"], input[type="password"], select.dropdown) {
   flex: 1 1 180px;
   width: auto;
   min-width: 140px;

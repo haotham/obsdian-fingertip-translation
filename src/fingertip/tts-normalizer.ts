@@ -279,7 +279,16 @@ export function normalizeForTts(rawText: string): NormalizedTtsResult {
       continue;
     }
 
-    // 6. ASCII words and compound identifiers (`deepseek-api`, `user_message_delta`, `XMLHttpRequest`)
+    // 6. Accented Latin words (Vietnamese "tiếng"), kept whole so their ASCII fragments are not read as identifiers
+    const accentedMatch = rawText.slice(i).match(/^[\p{Script=Latin}\p{M}0-9]+/u);
+    if (accentedMatch && /[^A-Za-z0-9]/.test(accentedMatch[0])) {
+      const token = accentedMatch[0];
+      pieces.push({ rawStart: i, rawEnd: i + token.length, text: token, isSpace: false });
+      i += token.length;
+      continue;
+    }
+
+    // 7. ASCII words and compound identifiers (`deepseek-api`, `user_message_delta`, `XMLHttpRequest`)
     const identMatch = rawText.slice(i).match(/^[A-Za-z0-9]+(?:[_‐‑-][A-Za-z0-9]+)*/);
     if (identMatch) {
       const token = identMatch[0];
@@ -289,7 +298,7 @@ export function normalizeForTts(rawText: string): NormalizedTtsResult {
       continue;
     }
 
-    // 7. All other characters (CJK, natural punctuation, numbers sign, quotes, etc.)
+    // 8. All other characters (CJK, natural punctuation, numbers sign, quotes, etc.)
     pieces.push({ rawStart: i, rawEnd: i + 1, text: ch, isSpace: false });
     i += 1;
   }

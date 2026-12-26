@@ -1,11 +1,11 @@
 export { parseBingAuth, resetBingSessionCache, type BingSession } from "./bing-session";
 export {
-  YOUDAO_SENTENCE_MAX_CHUNK,
   classifyLookupText,
   detectDirection,
   expandCompoundIdentifierForTranslation,
   hasCjk,
-  isYoudaoSentenceEligible,
+  isEnglishOrVietnamese,
+  isVietnamese,
   type LookupKind,
   type TranslationDirection,
 } from "./classifier";
@@ -23,6 +23,7 @@ export {
   setEdgeTtsFetcherForTest,
   type EdgeTtsFetcher,
 } from "./edge-tts";
+export { GEMINI_MODELS, translateGemini } from "./gemini";
 export { SentenceEngineError, type EngineErrorCode } from "./engine-http";
 export { FingertipPopover, calculateBestPosition, type FingertipPopoverOptions } from "./popover";
 export {
@@ -34,8 +35,6 @@ export {
   translateGoogle,
   translateMicrosoft,
   translateMyMemory,
-  translateTencent,
-  translateYoudaoSentence,
   type SentenceTranslationResult,
 } from "./sentence-engines";
 export {
@@ -51,6 +50,7 @@ export {
 } from "./tts";
 export {
   BING_TTS_MAX_CHARS,
+  detectSpeechLang,
   escapeSsml,
   estimateCharIndexInChunk,
   rateToMultiplier,
@@ -75,7 +75,7 @@ export {
   type FingertipAccent,
   type FingertipBingVoiceEnGb,
   type FingertipBingVoiceEnUs,
-  type FingertipBingVoiceZh,
+  type FingertipBingVoiceVi,
   type FingertipConfig,
   type FingertipPhoneticMode,
   type FingertipSentenceEngine,
@@ -84,8 +84,10 @@ export {
   type FingertipTtsService,
 } from "./types";
 export {
-  translateYoudao,
-  type YoudaoMeaning,
-  type YoudaoPhonetics,
-  type YoudaoTranslationResult,
-} from "./youdao";
+  lookupGoogleWord,
+  lookupPhonetics,
+  type DictionaryMeaning,
+  type DictionaryPhonetics,
+  type GoogleWordResult,
+  type PhoneticsResult,
+} from "./dictionary";

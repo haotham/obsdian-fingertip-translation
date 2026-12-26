@@ -1,7 +1,7 @@
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from "obsidian";
 import { defaultClock, type Clock } from "./clock";
 
-export const abortError = (): DOMException => new DOMException("已取消", "AbortError");
+export const abortError = (): DOMException => new DOMException("Đã hủy", "AbortError");
 
 export interface RequestWithAbortOptions {
   timeoutMs: number;
@@ -35,8 +35,8 @@ export async function requestWithAbort(
     signal,
     clock = defaultClock,
     onAbortError = abortError,
-    onTimeoutError = () => new Error("请求超时，请稍后重试"),
-    onNetworkError = () => new Error("无法连接服务，请检查地址和网络"),
+    onTimeoutError = () => new Error("Yêu cầu hết thời gian chờ, hãy thử lại sau"),
+    onNetworkError = () => new Error("Không kết nối được tới dịch vụ, hãy kiểm tra mạng"),
   } = options;
 
   if (signal?.aborted) throw onAbortError();

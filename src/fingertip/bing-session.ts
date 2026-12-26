@@ -1,6 +1,6 @@
 import { SentenceEngineError, requestWithTimeout } from "./engine-http";
 
-const BING_TRANSLATOR_URL = "https://cn.bing.com/translator";
+const BING_TRANSLATOR_URL = "https://www.bing.com/translator";
 const BING_SESSION_TIMEOUT_MS = 8000;
 
 export const BING_EDGE_UA =
@@ -37,10 +37,10 @@ function extractBingHost(html: string): string {
         return url.hostname;
       }
     } catch {
-      // Fallback to cn.bing.com on invalid canonical URL.
+      // Fallback to www.bing.com on invalid canonical URL.
     }
   }
-  return "cn.bing.com";
+  return "www.bing.com";
 }
 
 /**
@@ -54,7 +54,7 @@ export function parseBingAuth(html: string, now = Date.now()): BingSession {
     html.match(/data-iid\s*=\s*"([^"]+)"/);
 
   if (!abuse || !ig || !iid) {
-    throw new SentenceEngineError("BAD_RESPONSE", "微软翻译页面凭证解析失败", { serviceName: "微软翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Không đọc được thông tin phiên của Microsoft Translator", { serviceName: "Microsoft Translator" });
   }
 
   const ttl = Number(abuse[3]);
@@ -91,13 +91,13 @@ export async function getBingSession(force: boolean, signal?: AbortSignal): Prom
           Accept: "text/html,application/xhtml+xml",
         },
       },
-      { timeoutMs: BING_SESSION_TIMEOUT_MS, signal, serviceName: "微软翻译" },
+      { timeoutMs: BING_SESSION_TIMEOUT_MS, signal, serviceName: "Microsoft Translator" },
     );
 
     if (res.status < 200 || res.status >= 300) {
-      throw new SentenceEngineError("HTTP", `微软翻译请求失败（HTTP ${res.status}）`, {
+      throw new SentenceEngineError("HTTP", `Microsoft Translator yêu cầu thất bại (HTTP ${res.status})`, {
         status: res.status,
-        serviceName: "微软翻译",
+        serviceName: "Microsoft Translator",
       });
     }
 

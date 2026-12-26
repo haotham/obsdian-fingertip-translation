@@ -176,6 +176,33 @@ export class Setting {
     cb(api);
     return this;
   }
+  addText(cb: (text: any) => void): this {
+    const doc = this.controlEl.ownerDocument || document;
+    const el = doc.createElement("input");
+    el.type = "text";
+    const api = {
+      inputEl: el,
+      setPlaceholder(text: string) {
+        el.placeholder = text;
+        return api;
+      },
+      setValue(v: string) {
+        el.value = v;
+        return api;
+      },
+      setDisabled(disabled: boolean) {
+        el.disabled = disabled;
+        return api;
+      },
+      onChange(handler: (v: string) => void) {
+        el.addEventListener("input", () => handler(el.value));
+        return api;
+      },
+    };
+    this.controlEl.append(el);
+    cb(api);
+    return this;
+  }
   addDropdown(cb: (dropdown: any) => void): this {
     const doc = this.controlEl.ownerDocument || document;
     const el = doc.createElement("select");

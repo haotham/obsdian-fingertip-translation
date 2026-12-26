@@ -8,47 +8,42 @@ export { BING_EDGE_UA, SentenceEngineError, getBingSession, parseBingAuth, reset
 export type { BingSession, EngineErrorCode };
 
 const FREE_TIMEOUT_MS = 8000;
-const YOUDAO_JSONAPI_ENDPOINT = "https://dict.youdao.com/jsonapi_s";
 const EDGE_TRANSLATE_ENDPOINT = "https://edge.microsoft.com/translate/translatetext";
 const MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get";
 const GOOGLE_ENDPOINT = "https://translate.googleapis.com/translate_a/single";
 const GOOGLE_CLIENTS5_ENDPOINT = "https://clients5.google.com/translate_a/t";
-const TENCENT_ENDPOINT = "https://transmart.qq.com/api/imt";
-const YOUDAO_CHUNK_LIMIT = 480;
 
 const EDGE_UA = BING_EDGE_UA;
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
-const TENCENT_CLIENT_KEY = `browser-chrome-130.0.0-Windows_10-${Math.random().toString(36).slice(2, 10)}-${Date.now()}`;
-
 export interface SentenceTranslationResult {
   translation: string;
   direction: TranslationDirection;
-  engineId: Exclude<FingertipSentenceEngine, "auto"> | "mymemory";
+  engineId: Exclude<FingertipSentenceEngine, "auto">;
   engineLabel: string;
 }
 
 function parseMicrosoftBody(json: unknown): string {
   if (isRecord(json) && typeof json.statusCode === "number" && json.statusCode !== 200) {
     const mappedStatus = json.statusCode === 205 ? 401 : json.statusCode;
-    throw new SentenceEngineError("HTTP", `微软翻译拒绝请求（${json.statusCode}）`, {
+    throw new SentenceEngineError("HTTP", `Microsoft Translator từ chối yêu cầu (${json.statusCode})`, {
       status: mappedStatus,
       bingStatus: json.statusCode,
-      serviceName: "微软翻译",
+      serviceName: "Microsoft Translator",
     });
   }
 
   if (!Array.isArray(json) || json.length === 0) {
-    throw new SentenceEngineError("BAD_RESPONSE", "微软翻译返回了无法识别的结果", { serviceName: "微软翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Microsoft Translator trả về kết quả không hợp lệ", { serviceName: "Microsoft Translator" });
   }
   const first: unknown = json[0];
   if (!isRecord(first) || !Array.isArray(first.translations) || first.translations.length === 0) {
-    throw new SentenceEngineError("BAD_RESPONSE", "微软翻译返回了无法识别的结果", { serviceName: "微软翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Microsoft Translator trả về kết quả không hợp lệ", { serviceName: "Microsoft Translator" });
   }
   const trans: unknown = first.translations[0];
   if (!isRecord(trans) || typeof trans.text !== "string" || !trans.text.trim()) {
-    throw new SentenceEngineError("BAD_RESPONSE", "微软翻译返回了空译文", { serviceName: "微软翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Microsoft Translator trả về bản dịch rỗng", { serviceName: "Microsoft Translator" });
   }
   return trans.text;
 }
@@ -58,8 +53,8 @@ async function translateMicrosoftEdge(
   direction: TranslationDirection,
   signal?: AbortSignal,
 ): Promise<string> {
-  const from = direction === "zh2en" ? "zh-CHS" : "";
-  const to = direction === "zh2en" ? "en" : "zh-CHS";
+  const from = direction === "vi2en" ? "vi" : "";
+  const to = direction === "vi2en" ? "en" : "vi";
   const url = `${EDGE_TRANSLATE_ENDPOINT}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
   const res = await requestWithTimeout(
     {
@@ -71,17 +66,17 @@ async function translateMicrosoftEdge(
       },
       body: JSON.stringify([text]),
     },
-    { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "微软翻译" },
+    { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "Microsoft Translator" },
   );
 
   if (res.status < 200 || res.status >= 300) {
-    throw new SentenceEngineError("HTTP", `微软翻译请求失败（HTTP ${res.status}）`, {
+    throw new SentenceEngineError("HTTP", `Microsoft Translator yêu cầu thất bại (HTTP ${res.status})`, {
       status: res.status,
-      serviceName: "微软翻译",
+      serviceName: "Microsoft Translator",
     });
   }
 
-  return parseMicrosoftBody(parseJsonResponse(res, "微软翻译"));
+  return parseMicrosoftBody(parseJsonResponse(res, "Microsoft Translator"));
 }
 
 /**
@@ -94,7 +89,7 @@ export async function translateMicrosoft(
 ): Promise<SentenceTranslationResult> {
   try {
     const edgeTranslation = await translateMicrosoftEdge(text, direction, signal);
-    return { translation: edgeTranslation, direction, engineId: "microsoft", engineLabel: "微软翻译" };
+    return { translation: edgeTranslation, direction, engineId: "microsoft", engineLabel: "Microsoft Translator" };
   } catch (edgeErr) {
     if (signal?.aborted || (edgeErr instanceof SentenceEngineError && edgeErr.code === "CANCEL")) {
       throw edgeErr;
@@ -103,8 +98,8 @@ export async function translateMicrosoft(
 
   const once = async (forceRefresh: boolean): Promise<string> => {
     const session = await getBingSession(forceRefresh, signal);
-    const fromLang = direction === "zh2en" ? "zh-Hans" : "auto-detect";
-    const toLang = direction === "zh2en" ? "en" : "zh-Hans";
+    const fromLang = direction === "vi2en" ? "vi" : "auto-detect";
+    const toLang = direction === "vi2en" ? "en" : "vi";
     const form = new URLSearchParams({
       fromLang,
       text,
@@ -125,40 +120,40 @@ export async function translateMicrosoft(
         },
         body: form.toString(),
       },
-      { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "微软翻译" },
+      { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "Microsoft Translator" },
     );
 
     if (res.status < 200 || res.status >= 300) {
-      throw new SentenceEngineError("HTTP", `微软翻译请求失败（HTTP ${res.status}）`, {
+      throw new SentenceEngineError("HTTP", `Microsoft Translator yêu cầu thất bại (HTTP ${res.status})`, {
         status: res.status,
-        serviceName: "微软翻译",
+        serviceName: "Microsoft Translator",
       });
     }
 
-    return parseMicrosoftBody(parseJsonResponse(res, "微软翻译"));
+    return parseMicrosoftBody(parseJsonResponse(res, "Microsoft Translator"));
   };
 
   try {
     const translation = await once(false);
-    return { translation, direction, engineId: "microsoft", engineLabel: "微软翻译" };
+    return { translation, direction, engineId: "microsoft", engineLabel: "Microsoft Translator" };
   } catch (err) {
     if (err instanceof SentenceEngineError && (err.bingStatus === 205 || err.status === 401)) {
       const translation = await once(true);
-      return { translation, direction, engineId: "microsoft", engineLabel: "微软翻译" };
+      return { translation, direction, engineId: "microsoft", engineLabel: "Microsoft Translator" };
     }
     throw err;
   }
 }
 
 /**
- * Translates short Chinese/English text using MyMemory free GET API as a final fallback.
+ * Translates short English/Vietnamese text using MyMemory free GET API as a final fallback.
  */
 export async function translateMyMemory(
   text: string,
   direction: TranslationDirection,
   signal?: AbortSignal,
 ): Promise<SentenceTranslationResult> {
-  const langpair = direction === "zh2en" ? "zh-CN|en" : "en|zh-CN";
+  const langpair = direction === "vi2en" ? "vi|en" : "en|vi";
   const query = new URLSearchParams({
     q: text,
     langpair,
@@ -176,7 +171,7 @@ export async function translateMyMemory(
   );
 
   if (res.status < 200 || res.status >= 300) {
-    throw new SentenceEngineError("HTTP", `MyMemory 请求失败（HTTP ${res.status}）`, {
+    throw new SentenceEngineError("HTTP", `MyMemory yêu cầu thất bại (HTTP ${res.status})`, {
       status: res.status,
       serviceName: "MyMemory",
     });
@@ -191,7 +186,7 @@ export async function translateMyMemory(
     typeof json.responseData.translatedText !== "string" ||
     !json.responseData.translatedText.trim()
   ) {
-    throw new SentenceEngineError("BAD_RESPONSE", "MyMemory 返回了无法识别的结果", { serviceName: "MyMemory" });
+    throw new SentenceEngineError("BAD_RESPONSE", "MyMemory trả về kết quả không hợp lệ", { serviceName: "MyMemory" });
   }
 
   return {
@@ -202,154 +197,9 @@ export async function translateMyMemory(
   };
 }
 
-/**
- * Translates text using Tencent TranSmart web API, preserving multiline line breaks.
- */
-export async function translateTencent(
-  text: string,
-  direction: TranslationDirection,
-  signal?: AbortSignal,
-): Promise<SentenceTranslationResult> {
-  const lines = text.split("\n");
-  const sourceLang = direction === "zh2en" ? "zh" : "en";
-  const targetLang = direction === "zh2en" ? "en" : "zh";
-
-  const res = await requestWithTimeout(
-    {
-      url: TENCENT_ENDPOINT,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": CHROME_UA,
-        Referer: "https://transmart.qq.com/",
-      },
-      body: JSON.stringify({
-        header: { fn: "auto_translation", client_key: TENCENT_CLIENT_KEY },
-        type: "plain",
-        model_category: "normal",
-        source: { lang: sourceLang, text_list: lines },
-        target: { lang: targetLang },
-      }),
-    },
-    { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "腾讯翻译" },
-  );
-
-  if (res.status < 200 || res.status >= 300) {
-    throw new SentenceEngineError("HTTP", `腾讯翻译请求失败（HTTP ${res.status}）`, {
-      status: res.status,
-      serviceName: "腾讯翻译",
-    });
-  }
-
-  const json = parseJsonResponse(res, "腾讯翻译");
-  if (!isRecord(json) || !Array.isArray(json.auto_translation) || typeof json.auto_translation[0] !== "string") {
-    throw new SentenceEngineError("BAD_RESPONSE", "腾讯翻译返回了无法识别的结果", { serviceName: "腾讯翻译" });
-  }
-
-  const translated = json.auto_translation.map((item) => (typeof item === "string" ? item : "")).join("\n");
-  if (!translated.trim()) {
-    throw new SentenceEngineError("BAD_RESPONSE", "腾讯翻译返回了空译文", { serviceName: "腾讯翻译" });
-  }
-  return { translation: translated, direction, engineId: "tencent", engineLabel: "腾讯翻译" };
-}
-
-function splitTextForYoudao(text: string, limit = YOUDAO_CHUNK_LIMIT): string[] {
-  if (text.length <= limit) return [text];
-
-  const chunks: string[] = [];
-  let current = "";
-  const lines = text.split("\n");
-
-  const pushSlice = (segment: string) => {
-    let rest = segment;
-    while (rest.length > limit) {
-      let cut = rest.lastIndexOf(" ", limit);
-      if (cut < Math.floor(limit * 0.5)) cut = limit;
-      chunks.push(rest.slice(0, cut).trimEnd());
-      rest = rest.slice(cut).trimStart();
-    }
-    if (rest) chunks.push(rest);
-  };
-
-  for (const line of lines) {
-    const candidate = current ? `${current}\n${line}` : line;
-    if (candidate.length <= limit) {
-      current = candidate;
-      continue;
-    }
-    if (current) {
-      chunks.push(current);
-      current = "";
-    }
-    if (line.length <= limit) {
-      current = line;
-    } else {
-      pushSlice(line);
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks.length > 0 ? chunks : [text];
-}
-
-/**
- * Translates a Chinese or English sentence via Youdao jsonapi_s `fanyi.tran`, chunking long text safely.
- */
-export async function translateYoudaoSentence(
-  text: string,
-  direction: TranslationDirection,
-  signal?: AbortSignal,
-): Promise<SentenceTranslationResult> {
-  const chunks = splitTextForYoudao(text);
-  const translatedChunks: string[] = [];
-
-  for (const chunk of chunks) {
-    if (!chunk.trim()) {
-      translatedChunks.push("");
-      continue;
-    }
-    const url = `${YOUDAO_JSONAPI_ENDPOINT}?doctype=json&jsonversion=4&q=${encodeURIComponent(chunk)}`;
-    const res = await requestWithTimeout(
-      {
-        url,
-        method: "GET",
-        headers: {
-          "User-Agent": CHROME_UA,
-          Accept: "application/json",
-          Referer: "https://dict.youdao.com",
-        },
-      },
-      { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "有道翻译" },
-    );
-
-    if (res.status < 200 || res.status >= 300) {
-      throw new SentenceEngineError("HTTP", `有道翻译请求失败（HTTP ${res.status}）`, {
-        status: res.status,
-        serviceName: "有道翻译",
-      });
-    }
-
-    const json = parseJsonResponse(res, "有道翻译");
-    const tran =
-      isRecord(json) && isRecord(json.fanyi) && typeof json.fanyi.tran === "string"
-        ? json.fanyi.tran.trim()
-        : "";
-    if (!tran) {
-      throw new SentenceEngineError("BAD_RESPONSE", "有道翻译未返回整句译文", { serviceName: "有道翻译" });
-    }
-    translatedChunks.push(tran);
-  }
-
-  return {
-    translation: translatedChunks.join("\n"),
-    direction,
-    engineId: "youdao",
-    engineLabel: "有道翻译",
-  };
-}
-
 function parseGoogleClients5(json: unknown): string {
   if (!Array.isArray(json) || json.length === 0) {
-    throw new SentenceEngineError("BAD_RESPONSE", "Google 翻译返回了无法识别的结果", { serviceName: "Google 翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Google Dịch trả về kết quả không hợp lệ", { serviceName: "Google Dịch" });
   }
   let output = "";
   for (const item of json) {
@@ -360,85 +210,54 @@ function parseGoogleClients5(json: unknown): string {
     }
   }
   if (!output.trim()) {
-    throw new SentenceEngineError("BAD_RESPONSE", "Google 翻译返回了空译文", { serviceName: "Google 翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Google Dịch trả về bản dịch rỗng", { serviceName: "Google Dịch" });
   }
   return output;
 }
 
 /**
- * Translates text using Google Translate unofficial gtx endpoint with clients5 fallback on 429/403.
+ * Calls the unofficial gtx endpoint, falling back to clients5 on 429/403. The two return different JSON shapes.
  */
-export async function translateGoogle(
+export async function requestGoogle(
   text: string,
   direction: TranslationDirection,
   signal?: AbortSignal,
-): Promise<SentenceTranslationResult> {
-  const sl = direction === "zh2en" ? "zh-CN" : "auto";
-  const tl = direction === "zh2en" ? "en" : "zh-CN";
-  const query = new URLSearchParams({
-    client: "gtx",
-    sl,
-    tl,
-    dt: "t",
-    q: text,
-  });
-
-  const res = await requestWithTimeout(
-    {
-      url: `${GOOGLE_ENDPOINT}?${query.toString()}`,
-      method: "GET",
-      headers: {
-        "User-Agent": CHROME_UA,
-      },
-    },
-    { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "Google 翻译" },
-  );
-
-  if (res.status === 429 || res.status === 403) {
-    const fallbackQuery = new URLSearchParams({
-      client: "dict-chrome-ex",
-      sl,
-      tl,
-      q: text,
-    });
-    const fallbackRes = await requestWithTimeout(
-      {
-        url: `${GOOGLE_CLIENTS5_ENDPOINT}?${fallbackQuery.toString()}`,
-        method: "GET",
-        headers: {
-          "User-Agent": CHROME_UA,
-        },
-      },
-      { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "Google 翻译" },
+  withDictionary = false,
+): Promise<{ json: unknown; isFallback: boolean }> {
+  const sl = direction === "vi2en" ? "vi" : withDictionary ? "en" : "auto";
+  const tl = direction === "vi2en" ? "en" : "vi";
+  const send = (url: string) =>
+    requestWithTimeout(
+      { url, method: "GET", headers: { "User-Agent": CHROME_UA } },
+      { timeoutMs: FREE_TIMEOUT_MS, signal, serviceName: "Google Dịch" },
     );
 
-    if (fallbackRes.status < 200 || fallbackRes.status >= 300) {
-      throw new SentenceEngineError("HTTP", `Google 翻译请求失败（HTTP ${fallbackRes.status}）`, {
-        status: fallbackRes.status,
-        serviceName: "Google 翻译",
-      });
-    }
-    const fallbackJson = parseJsonResponse(fallbackRes, "Google 翻译");
-    return {
-      translation: parseGoogleClients5(fallbackJson),
-      direction,
-      engineId: "google",
-      engineLabel: "Google 翻译",
-    };
+  const query = new URLSearchParams({ client: "gtx", sl, tl, dt: "t", q: text });
+  if (withDictionary) {
+    query.append("dt", "bd");
+    query.set("hl", "vi");
+  }
+  let res = await send(`${GOOGLE_ENDPOINT}?${query.toString()}`);
+  const isFallback = res.status === 429 || res.status === 403;
+  if (isFallback) {
+    const fallbackQuery = new URLSearchParams({ client: "dict-chrome-ex", sl, tl, q: text });
+    res = await send(`${GOOGLE_CLIENTS5_ENDPOINT}?${fallbackQuery.toString()}`);
   }
 
   if (res.status < 200 || res.status >= 300) {
-    throw new SentenceEngineError("HTTP", `Google 翻译请求失败（HTTP ${res.status}）`, {
+    throw new SentenceEngineError("HTTP", `Google Dịch yêu cầu thất bại (HTTP ${res.status})`, {
       status: res.status,
-      serviceName: "Google 翻译",
+      serviceName: "Google Dịch",
     });
   }
+  return { json: parseJsonResponse(res, "Google Dịch"), isFallback };
+}
 
-  const json = parseJsonResponse(res, "Google 翻译");
+export function readGoogleTranslation(json: unknown, isFallback: boolean): string {
+  if (isFallback) return parseGoogleClients5(json);
   if (!Array.isArray(json) || !Array.isArray(json[0]) || json[0].length === 0) {
-    throw new SentenceEngineError("BAD_RESPONSE", "Google 翻译返回了无法识别的结果", { serviceName: "Google 翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Google Dịch trả về kết quả không hợp lệ", { serviceName: "Google Dịch" });
   }
-
   let output = "";
   for (const seg of json[0]) {
     if (Array.isArray(seg) && typeof seg[0] === "string") {
@@ -446,8 +265,24 @@ export async function translateGoogle(
     }
   }
   if (!output.trim()) {
-    throw new SentenceEngineError("BAD_RESPONSE", "Google 翻译返回了空译文", { serviceName: "Google 翻译" });
+    throw new SentenceEngineError("BAD_RESPONSE", "Google Dịch trả về bản dịch rỗng", { serviceName: "Google Dịch" });
   }
+  return output;
+}
 
-  return { translation: output, direction, engineId: "google", engineLabel: "Google 翻译" };
+/**
+ * Translates text using Google Translate.
+ */
+export async function translateGoogle(
+  text: string,
+  direction: TranslationDirection,
+  signal?: AbortSignal,
+): Promise<SentenceTranslationResult> {
+  const { json, isFallback } = await requestGoogle(text, direction, signal);
+  return {
+    translation: readGoogleTranslation(json, isFallback),
+    direction,
+    engineId: "google",
+    engineLabel: "Google Dịch",
+  };
 }

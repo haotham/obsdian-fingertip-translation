@@ -17,7 +17,7 @@ export interface TtsHighlighter {
 }
 
 const TTS_TOKEN_RE =
-  /([A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[\u3400-\u9fff\uf900-\ufaff]|\s+|[^\sA-Za-z0-9\u3400-\u9fff\uf900-\ufaff])/g;
+  /([\p{Script=Latin}\p{M}0-9]+(?:['’-][\p{Script=Latin}\p{M}0-9]+)*|\s+|[^\s\p{Script=Latin}\p{M}0-9])/gu;
 
 function createSpeakerIcon(doc: Document, size: number): SVGElement {
   const svg = svgElement(
@@ -203,7 +203,7 @@ export function createTtsButton(
     if (!btn.isConnected) return;
     btn.classList.toggle("is-loading", loading);
     btn.setAttribute("aria-busy", loading ? "true" : "false");
-    const label = loading ? "正在加载发音…" : title;
+    const label = loading ? "Đang tải phát âm…" : title;
     btn.title = label;
     btn.setAttribute("aria-label", label);
   };
@@ -222,25 +222,19 @@ export function appendPhoneticItem(
   className: string,
   text: string,
   accent: FingertipAccent,
-  phoneticSource: "plus" | "webpage" | undefined,
   onSpeak: (setLoading: (loading: boolean) => void) => void,
 ): void {
   const container = element(doc, tagName, className);
 
-  const accentSpan = element(doc, "span", "phonetic-accent", accent === "us" ? "美" : "英");
+  const accentSpan = element(doc, "span", "phonetic-accent", accent === "us" ? "Mỹ" : "Anh");
 
-  const textSpan = element(
-    doc,
-    "span",
-    phoneticSource === "webpage" ? "phonetic-text plain" : "phonetic-text",
-    text,
-  );
+  const textSpan = element(doc, "span", "phonetic-text", text);
 
   const ttsBtn = createTtsButton(
     doc,
     "fingertip-translation-tts phonetic-tts",
     14,
-    `点击播放${accent === "us" ? "美" : "英"}式发音`,
+    `Phát âm giọng ${accent === "us" ? "Mỹ" : "Anh"}`,
     onSpeak,
   );
 

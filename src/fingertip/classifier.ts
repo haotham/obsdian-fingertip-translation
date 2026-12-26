@@ -1,13 +1,23 @@
-export type TranslationDirection = "en2zh" | "zh2en";
+export type TranslationDirection = "en2vi" | "vi2en";
 export type LookupKind = "word" | "sentence";
 
-export const YOUDAO_SENTENCE_MAX_CHUNK = 500;
-
 const CJK_TEST_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
-const CJK_GLOBAL_RE = /[\u3400-\u9fff\uf900-\ufaff]/g;
-const LATIN_GLOBAL_RE = /[A-Za-z]/g;
-const NON_ZH_EN_SCRIPT_RE =
+const NON_LATIN_SCRIPT_RE =
   /[\u3040-\u30ff\uac00-\ud7af\u1100-\u11ff\u0400-\u04ff\u0600-\u06ff\u0370-\u03ff\u0e00-\u0e7f]/;
+const LATIN_WORD_RE = /[\p{Script=Latin}\p{M}]+/gu;
+const VIETNAMESE_LETTER_RE = /[àáâãèéêìíòóôõùúýăđĩũơư\u1ea0-\u1ef9]/;
+const VIETNAMESE_VOWELS = "aàáảãạăằắẳẵặâầấẩẫậeèéẻẽẹêềếểễệiìíỉĩịoòóỏõọôồốổỗộơờớởỡợuùúủũụưừứửữựyỳýỷỹỵ";
+/** One Vietnamese syllable: onset + 1-3 vowels + coda. Rejects words such as "café", "résumé" or "más". */
+const VIETNAMESE_SYLLABLE_RE = new RegExp(
+  `^(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnprstvx])?[${VIETNAMESE_VOWELS}]{1,3}(?:ch|ng|nh|[cmnpt])?$`,
+);
+/** Common unaccented Vietnamese words that are not English. They only count next to an accented word. */
+const UNACCENTED_VIETNAMESE_WORDS = new Set<string>([
+  "anh", "cho", "chung", "em", "hai", "khi", "khoa", "mai", "nay", "ngay", "nghe", "nhanh", "nhau",
+  "qua", "ra", "sao", "sau", "theo", "trong", "xem", "xin", "xong",
+]);
+/** Share of Vietnamese words above which text counts as Vietnamese (mixed "Mai tôi có design review" = 0.6). */
+const VIETNAMESE_WORD_RATIO = 0.35;
 const ENGLISH_WORD_OR_PHRASE_RE =
   /^[A-Za-z]+(?:[-'][A-Za-z]+)*(?:\s+[A-Za-z]+(?:[-'][A-Za-z]+)*){0,2}$/;
 const COMPOUND_IDENTIFIER_RE = /^[A-Za-z0-9]+(?:[_‐‑-][A-Za-z0-9]+)*$/;
@@ -70,19 +80,35 @@ export function hasCjk(text: string): boolean {
 }
 
 /**
- * Detects translation direction between Chinese and English using CJK/Latin weight heuristics.
+ * Checks whether text is Vietnamese, based on accented Vietnamese syllables. Short sentences with few
+ * accents ("Nam đi xem phim") also match when Vietnamese words outnumber words that cannot be Vietnamese syllables.
+ * Unaccented Vietnamese cannot be told apart from English and is not detected.
  */
-export function detectDirection(text: string): TranslationDirection {
-  const cjk = text.match(CJK_GLOBAL_RE)?.length ?? 0;
-  const latin = text.match(LATIN_GLOBAL_RE)?.length ?? 0;
-  if (cjk > 0 && cjk * 5 >= latin) {
-    return "zh2en";
+export function isVietnamese(text: string): boolean {
+  const words = text.normalize("NFC").toLowerCase().match(LATIN_WORD_RE) ?? [];
+  if (words.length === 0) return false;
+  let accented = 0;
+  let unaccented = 0;
+  let foreign = 0;
+  for (const word of words) {
+    if (!VIETNAMESE_SYLLABLE_RE.test(word)) foreign++;
+    else if (VIETNAMESE_LETTER_RE.test(word)) accented++;
+    else if (UNACCENTED_VIETNAMESE_WORDS.has(word)) unaccented++;
   }
-  return "en2zh";
+  if (accented === 0) return false;
+  const vietnamese = accented + unaccented;
+  return vietnamese / words.length >= VIETNAMESE_WORD_RATIO || vietnamese > foreign;
 }
 
 /**
- * Classifies whether selected text should try Youdao word/phrase lookup or route straight to sentence translation.
+ * Detects translation direction: Vietnamese goes to English, everything else goes to Vietnamese.
+ */
+export function detectDirection(text: string): TranslationDirection {
+  return isVietnamese(text) ? "vi2en" : "en2vi";
+}
+
+/**
+ * Classifies whether selected text should try dictionary word/phrase lookup or route straight to sentence translation.
  */
 export function classifyLookupText(text: string): LookupKind {
   const trimmed = text.trim();
@@ -93,13 +119,10 @@ export function classifyLookupText(text: string): LookupKind {
 }
 
 /**
- * Checks whether text is primarily Chinese/English (so Youdao jsonapi_s sentence mode handles it reliably).
+ * Checks whether text is English/Vietnamese, for engines that cannot auto-detect the source language.
  */
-export function isYoudaoSentenceEligible(text: string): boolean {
-  if (NON_ZH_EN_SCRIPT_RE.test(text)) {
-    return false;
-  }
-  return hasCjk(text) || /[A-Za-z]/.test(text);
+export function isEnglishOrVietnamese(text: string): boolean {
+  return !NON_LATIN_SCRIPT_RE.test(text) && !hasCjk(text) && /[A-Za-z]/.test(text);
 }
 
 /**

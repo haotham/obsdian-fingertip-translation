@@ -18,7 +18,10 @@ import {
   fingertipData,
   generateSecMsGecV2,
   getYoudaoAudioUrl,
-  isYoudaoSentenceEligible,
+  isEnglishOrVietnamese,
+  isVietnamese,
+  lookupGoogleWord,
+  lookupPhonetics,
   normalizeForTts,
   parseBingAuth,
   rateToMultiplier,
@@ -33,13 +36,11 @@ import {
   splitTextForBingTts,
   splitTextForBingTtsWithOffsets,
   stopAll,
+  translateGemini,
   translateGoogle,
   translateMicrosoft,
   translateMyMemory,
   translateSelection,
-  translateTencent,
-  translateYoudao,
-  translateYoudaoSentence,
   type FingertipConfig,
   type TtsProgressEvent,
 } from "../src/fingertip";
@@ -65,6 +66,11 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
+
+/** Google gtx response: translated segments, plus optional dictionary entries grouped by part of speech. */
+function googleJson(translation: string, dictionary: Array<[string, string[]]> | null = null): unknown {
+  return [[[translation, "source"]], dictionary, "en"];
+}
 
 function mockSelection(doc: Document, text: string, rect = { left: 100, top: 200, width: 40, height: 18 }): void {
   const win = doc.defaultView!;
@@ -97,7 +103,7 @@ describe("配置清洗与白名单校验", () => {
       ttsService: "browser",
       bingVoiceEnUs: "invalid-voice",
       bingVoiceEnGb: "en-GB-RyanNeural",
-      bingVoiceZh: "zh-CN-YunxiNeural",
+      bingVoiceVi: "vi-VN-NamMinhNeural",
       ttsRate: "+10%",
       autoPlayTTS: "yes",
       accent: "jp",
@@ -112,7 +118,7 @@ describe("配置清洗与白名单校验", () => {
       ttsService: "browser",
       bingVoiceEnUs: "en-US-AriaNeural",
       bingVoiceEnGb: "en-GB-RyanNeural",
-      bingVoiceZh: "zh-CN-YunxiNeural",
+      bingVoiceVi: "vi-VN-NamMinhNeural",
       ttsRate: "+10%",
       autoPlayTTS: false,
       accent: "us",
@@ -123,78 +129,201 @@ describe("配置清洗与白名单校验", () => {
 
     expect(fingertipData({ ttsService: "bing", ttsRate: "bad" }).ttsService).toBe("bing");
     expect(fingertipData({ ttsRate: "bad" }).ttsRate).toBe("+0%");
-    expect(fingertipData({ sentenceEngine: "youdao" }).sentenceEngine).toBe("youdao");
-    expect(fingertipData({ sentenceEngine: "tencent" }).sentenceEngine).toBe("tencent");
-    expect(fingertipData({ sentenceEngine: "service" }).sentenceEngine).toBe("auto");
+    expect(fingertipData({ sentenceEngine: "google" }).sentenceEngine).toBe("google");
+    expect(fingertipData({ sentenceEngine: "mymemory" }).sentenceEngine).toBe("mymemory");
+    // Nguồn dịch cũ chỉ hỗ trợ tiếng Trung được chuyển về tự động
+    expect(fingertipData({ sentenceEngine: "youdao" }).sentenceEngine).toBe("auto");
+    expect(fingertipData({ sentenceEngine: "tencent" }).sentenceEngine).toBe("auto");
     expect(fingertipData(null)).toEqual(FINGERTIP_DEFAULTS);
   });
 });
 
-describe("有道词典查词（Plus 接口与网页回退）", () => {
-  test("Plus API 正常解析音标、词性与考试类别标签", async () => {
+describe("Tra từ Anh - Việt", () => {
+  test("lookupGoogleWord nhóm nghĩa tiếng Việt theo từ loại", async () => {
     setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      expect(req.url).toContain("https://dict.youdao.com/jsonapi_s");
+      const url = new URL((opts as { url: string }).url);
+      expect(url.hostname).toBe("translate.googleapis.com");
+      expect(url.searchParams.get("tl")).toBe("vi");
+      expect(url.searchParams.getAll("dt")).toEqual(["t", "bd"]);
       return {
         status: 200,
-        json: {
-          simple: { query: "apple", word: [{ usphone: "ˈæpl", ukphone: "ˈæpl" }] },
-          ec: {
-            exam_type: ["中考", "高考"],
-            word: { trs: [{ pos: "n.", tran: "苹果" }] },
-          },
-          individual: { level: "CET4" },
-        },
+        json: googleJson("chạy", [
+          ["verb", ["chạy", "điều hành"]],
+          ["danh từ", ["sự chạy", "a", "b", "c", "d", "e", "f"]],
+        ]),
       };
     });
-
-    const result = await translateYoudao("Apple");
-    expect(result.error).toBeUndefined();
-    expect(result.source).toBe("plus");
-    expect(result.phonetics).toEqual({ us: "ˈæpl", uk: "ˈæpl" });
-    expect(result.meanings).toEqual([{ pos: "n.", def: "苹果" }]);
-    expect(result.categories).toEqual(["中考", "高考", "CET4"]);
-  });
-
-  test("Plus API 返回无效或非 JSON 时自动回退到 /w/ 网页解析", async () => {
-    setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      if (req.url.includes("/jsonapi_s")) {
-        return {
-          status: 200,
-          get json() {
-            throw new SyntaxError("Unexpected token <");
-          },
-        };
-      }
-      return {
-        status: 200,
-        text: `
-          <html><body>
-            <span class="phonetic">[kæt]</span>
-            <span class="phonetic">[kæt]</span>
-            <div id="phrsListTab"><ul><li>n. 猫</li><li>复数 cats</li></ul></div>
-            <span class="rank">CET4 高考</span>
-          </body></html>
-        `,
-      };
+    expect(await lookupGoogleWord("run")).toEqual({
+      translation: "chạy",
+      meanings: [
+        { pos: "động từ", def: "chạy, điều hành" },
+        { pos: "danh từ", def: "sự chạy, a, b, c, d, e" },
+      ],
     });
-
-    const result = await translateYoudao("cat");
-    expect(result.error).toBeUndefined();
-    expect(result.source).toBe("webpage");
-    expect(result.phonetics).toEqual({ uk: "[kæt]", us: "[kæt]" });
-    expect(result.meanings).toEqual([{ pos: "n.", def: "猫" }]);
-    expect(result.categories).toEqual(["CET4", "高考"]);
   });
 
-  test("空文本、超长文本与网络异常返回友好错误", async () => {
-    expect((await translateYoudao("   ")).error).toBe("翻译内容不能为空");
-    expect((await translateYoudao("a".repeat(201))).error).toBe("文本过长");
+  test("lookupPhonetics lấy phiên âm, bỏ nhãn tiếng Trung và không ném lỗi", async () => {
+    setRequestHandler(async () => ({
+      status: 200,
+      json: {
+        simple: { word: [{ usphone: "ˈæpl", ukphone: "ˈæpl" }] },
+        ec: { exam_type: ["中考", "IELTS"], word: { trs: [{ pos: "n.", tran: "苹果" }] } },
+        individual: { level: "CET4" },
+      },
+    }));
+    expect(await lookupPhonetics("apple")).toEqual({
+      phonetics: { us: "ˈæpl", uk: "ˈæpl" },
+      categories: ["IELTS", "CET4"],
+    });
 
     setRequestHandler(async () => ({ status: 500, json: {} }));
-    const errRes = await translateYoudao("hello");
-    expect(errRes.error).toContain("未找到");
+    expect(await lookupPhonetics("apple")).toEqual({});
+    setRequestHandler(async () => {
+      throw new Error("offline");
+    });
+    expect(await lookupPhonetics("apple")).toEqual({});
+  });
+
+  test("Google lỗi khi tra từ thì chuyển thẳng sang Microsoft, không gọi lại Google", async () => {
+    const hosts: string[] = [];
+    setRequestHandler(async (opts) => {
+      const host = new URL((opts as { url: string }).url).hostname;
+      hosts.push(host);
+      return host === "edge.microsoft.com"
+        ? { status: 200, json: [{ translations: [{ text: "quả táo" }] }] }
+        : { status: 429, json: {} };
+    });
+    expect((await translateSelection("apple", { sentenceEngine: "auto" })).translation).toBe("quả táo");
+    expect(hosts.filter((h) => h === "translate.googleapis.com")).toHaveLength(1);
+    expect(hosts.at(-1)).toBe("edge.microsoft.com");
+  });
+
+  test("translateSelection vẫn trả nghĩa khi thiếu phiên âm, và giữ phiên âm khi Google lỗi", async () => {
+    setRequestHandler(async (opts) => {
+      const { url } = opts as { url: string };
+      if (url.includes("translate.googleapis.com")) {
+        return { status: 200, json: googleJson("quả táo", [["noun", ["quả táo", "táo"]]]) };
+      }
+      throw new Error("offline");
+    });
+    const noPhonetics = await translateSelection("apple", { sentenceEngine: "auto" });
+    expect(noPhonetics.mode).toBe("word");
+    expect(noPhonetics.translation).toBe("danh từ quả táo, táo");
+    expect(noPhonetics.phonetics).toBeUndefined();
+
+    setRequestHandler(async (opts) => {
+      const { url } = opts as { url: string };
+      if (url.includes("dict.youdao.com")) {
+        return { status: 200, json: { simple: { word: [{ usphone: "ˈæpl" }] } } };
+      }
+      if (url.includes("edge.microsoft.com")) {
+        return { status: 200, json: [{ translations: [{ text: "quả táo" }] }] };
+      }
+      return { status: 500, json: {} };
+    });
+    const viaMicrosoft = await translateSelection("apple", { sentenceEngine: "auto" });
+    expect(viaMicrosoft).toMatchObject({
+      mode: "word",
+      translation: "quả táo",
+      engineId: "microsoft",
+      phonetics: { us: "ˈæpl" },
+    });
+  });
+});
+
+describe("Gemini Flash-Lite", () => {
+  const geminiJson = (text: string, finishReason = "STOP") => ({
+    candidates: [{ content: { parts: [{ text: "nháp", thought: true }, { text }] }, finishReason }],
+  });
+
+  test("gửi key trong header, không để lộ trong URL, và nêu đúng ngôn ngữ đích", async () => {
+    const requests: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+    setRequestHandler(async (opts) => {
+      requests.push(opts as (typeof requests)[number]);
+      return { status: 200, json: geminiJson(" Xin chào. ") };
+    });
+    expect(await translateGemini("Hello.", "en2vi", "KEY-1")).toMatchObject({
+      translation: "Xin chào.",
+      engineId: "gemini",
+    });
+    await translateGemini("Xin chào.", "vi2en", "KEY-1");
+    expect(requests[0]!.headers["x-goog-api-key"]).toBe("KEY-1");
+    expect(requests[0]!.url).not.toContain("KEY-1");
+    const bodies = requests.map(
+      (r) => JSON.parse(r.body) as { systemInstruction: { parts: [{ text: string }] }; contents: [{ parts: [{ text: string }] }] },
+    );
+    expect(bodies[0]!.contents[0].parts[0].text).toBe("Hello.");
+    expect(bodies[0]!.systemInstruction.parts[0].text).toContain("Vietnamese");
+    expect(bodies[1]!.systemInstruction.parts[0].text).toContain("English");
+  });
+
+  test("mọi lỗi của Gemini đều chuyển sang Google và nêu lý do", async () => {
+    const invalidKey = { error: { code: 400, details: [{ reason: "API_KEY_INVALID" }] } };
+    // Số cuối: số lần gọi Gemini. Chỉ lỗi riêng của model (429/404/5xx) mới đáng thử model tiếp theo.
+    const cases: Array<[string, unknown, string, number]> = [
+      ["", null, "chưa nhập API key", 0],
+      ["K", { status: 400, json: invalidKey }, "API key không hợp lệ", 1],
+      ["K", { status: 429, json: {} }, "hết lượt", 2],
+      ["K", { status: 503, json: {} }, "quá tải", 2],
+      ["K", { status: 200, json: geminiJson("dở dang", "MAX_TOKENS") }, "bị ngắt", 1],
+      ["K", { status: 200, json: { promptFeedback: { blockReason: "SAFETY" } } }, "không trả về bản dịch", 1],
+    ];
+    for (const [geminiApiKey, response, reason, expectedCalls] of cases) {
+      let geminiCalls = 0;
+      setRequestHandler(async (opts) => {
+        if ((opts as { url: string }).url.includes("generativelanguage")) {
+          geminiCalls++;
+          return response;
+        }
+        return { status: 200, json: googleJson("bản Google") };
+      });
+      const res = await translateSelection("Hello, world.", { sentenceEngine: "gemini", geminiApiKey });
+      expect(res).toMatchObject({ translation: "bản Google", engineId: "google" });
+      expect(res.fallbackReason).toContain(reason);
+      expect(geminiCalls).toBe(expectedCalls);
+    }
+
+    setRequestHandler(async () => ({ status: 429, json: {} }));
+    const allFailed = await translateSelection("これはテストです", { sentenceEngine: "gemini", geminiApiKey: "K" });
+    expect(allFailed.error).toContain("Gemini: hết lượt");
+  });
+
+  test("3.5 Flash-Lite hết lượt thì dùng 3.1 Flash-Lite, không báo là dự phòng Google", async () => {
+    const models: string[] = [];
+    setRequestHandler(async (opts) => {
+      const model = /models\/([^:]+):/.exec((opts as { url: string }).url)![1]!;
+      models.push(model);
+      return model === "gemini-3.5-flash-lite" ? { status: 429, json: {} } : { status: 200, json: geminiJson("Xin chào.") };
+    });
+    const res = await translateSelection("Hello, world.", { sentenceEngine: "gemini", geminiApiKey: "K" });
+    expect(models).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+    expect(res).toMatchObject({ translation: "Xin chào.", engineId: "gemini", engineLabel: "Gemini 3.1 Flash-Lite" });
+    expect(res.fallbackReason).toBeUndefined();
+  });
+
+  test("tra từ đơn vẫn dùng Google, không tốn lượt Gemini", async () => {
+    setRequestHandler(async (opts) => {
+      const { url } = opts as { url: string };
+      expect(url).not.toContain("generativelanguage");
+      if (url.includes("dict.youdao.com")) return { status: 500, json: {} };
+      return { status: 200, json: googleJson("táo", [["noun", ["quả táo"]]]) };
+    });
+    const res = await translateSelection("apple", { sentenceEngine: "gemini", geminiApiKey: "K" });
+    expect(res).toMatchObject({ mode: "word", engineId: "google" });
+    expect(res.fallbackReason).toBeUndefined();
+  });
+
+  test("cửa sổ dịch hiện lý do khi phải dùng nguồn dự phòng", () => {
+    const popover = new FingertipPopover();
+    popover.show(document, {
+      mode: "sentence", text: "Xin chào", originalText: "Hello.", accent: "us", showPhonetic: false,
+      phoneticMode: "both", showCategory: false, engineLabel: "Google Dịch",
+      fallbackReason: "Gemini: chưa nhập API key", x: 0, y: 0, onPlayTTS: () => {},
+    });
+    const tag = popover.getElement()!.querySelector(".popover-engine-tag")!;
+    expect(tag.textContent).toBe("Google Dịch (Gemini: chưa nhập API key)");
+    expect(tag.classList.contains("is-fallback")).toBe(true);
+    popover.hide();
   });
 });
 
@@ -307,15 +436,32 @@ describe("词句分类、中英方向识别与句子引擎", () => {
     expect(classifyLookupText("中文句子")).toBe("sentence");
     expect(classifyLookupText("これはテストです")).toBe("sentence");
 
-    expect(detectDirection("Hello world")).toBe("en2zh");
-    expect(detectDirection("你好世界")).toBe("zh2en");
-    expect(detectDirection("我明天有个 meeting")).toBe("zh2en");
-    expect(detectDirection("12345!")).toBe("en2zh");
+    expect(classifyLookupText("xin chào")).toBe("sentence");
 
-    expect(isYoudaoSentenceEligible("我明天有个 design review")).toBe(true);
-    expect(isYoudaoSentenceEligible("Hello world.")).toBe(true);
-    expect(isYoudaoSentenceEligible("これはテストです")).toBe(false);
-    expect(isYoudaoSentenceEligible("한국어 테스트")).toBe(false);
+    for (const vi of ["Xin chào thế giới", "cà phê", "Mai tôi có design review", "Đường", "được", "TIẾNG VIỆT", "nghiêng", "Nam đi xem phim", "Anh em ta đi ra", "Cho tôi xin file PDF"]) {
+      expect(isVietnamese(vi), vi).toBe(true);
+      expect(isVietnamese(vi.normalize("NFD")), `${vi} (NFD)`).toBe(true);
+      expect(detectDirection(vi), vi).toBe("vi2en");
+    }
+    for (const other of [
+      "Hello world",
+      "café",
+      "a résumé",
+      "naïve",
+      "I met Nguyễn at school",
+      "I love phở",
+      "Hà Nội is the capital of Vietnam",
+      "déjà vu, très bien",
+      "你好世界",
+      "12345!",
+    ]) {
+      expect(detectDirection(other), other).toBe("en2vi");
+    }
+
+    expect(isEnglishOrVietnamese("Ngày mai tôi có design review")).toBe(true);
+    expect(isEnglishOrVietnamese("Hello world.")).toBe(true);
+    expect(isEnglishOrVietnamese("これはテストです")).toBe(false);
+    expect(isEnglishOrVietnamese("你好 world")).toBe(false);
   });
 
   test("微软 Bing 会话提取、缓存复用、并发去重及 205 强制刷新重试", async () => {
@@ -330,7 +476,7 @@ describe("词句分类、中英方向识别与句子引擎", () => {
     let translateCount = 0;
     setRequestHandler(async (opts) => {
       const req = opts as { url: string; method?: string; body?: string };
-      if (req.url.includes("cn.bing.com/translator")) {
+      if (req.url.includes("www.bing.com/translator")) {
         pageFetchCount++;
         const token = pageFetchCount === 1 ? "token-1" : "token-2";
         return {
@@ -345,180 +491,106 @@ describe("词句分类、中英方向识别与句子引擎", () => {
         }
         return {
           status: 200,
-          json: [{ translations: [{ text: "你好，世界。" }] }],
+          json: [{ translations: [{ text: "Chào thế giới." }] }],
         };
       }
       throw new Error(`unexpected url: ${req.url}`);
     });
 
-    const first = await translateMicrosoft("Hello, world.", "en2zh");
-    expect(first.translation).toBe("你好，世界。");
-    expect(first.engineLabel).toBe("微软翻译");
+    const first = await translateMicrosoft("Hello, world.", "en2vi");
+    expect(first.translation).toBe("Chào thế giới.");
+    expect(first.engineLabel).toBe("Microsoft Translator");
     expect(pageFetchCount).toBe(2);
 
     const [r2, r3] = await Promise.all([
-      translateMicrosoft("Second sentence.", "en2zh"),
-      translateMicrosoft("你好，世界", "zh2en"),
+      translateMicrosoft("Second sentence.", "en2vi"),
+      translateMicrosoft("Chào thế giới", "vi2en"),
     ]);
-    expect(r2.translation).toBe("你好，世界。");
-    expect(r3.translation).toBe("你好，世界。");
+    expect(r2.translation).toBe("Chào thế giới.");
+    expect(r3.translation).toBe("Chào thế giới.");
     expect(pageFetchCount).toBe(2);
   });
 
-  test("有道整句 jsonapi_s fanyi 解析、多行保留与超 480 字分段，以及 Google 429 自动切 clients5", async () => {
-    const requestedChunks: string[] = [];
+  test("Google: sl/tl đúng hai chiều, ghép các đoạn và chuyển sang clients5 khi bị 429", async () => {
+    const urls: URL[] = [];
     setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      if (req.url.includes("dict.youdao.com/jsonapi_s")) {
-        const q = decodeURIComponent(req.url.split("q=")[1] || "");
-        requestedChunks.push(q);
-        if (q.includes("\n")) {
-          return { status: 200, json: { fanyi: { tran: "第一行。\n第二行。" } } };
-        }
-        return { status: 200, json: { fanyi: { tran: `译:${q.slice(0, 8)}` } } };
-      }
-      if (req.url.includes("translate.googleapis.com")) {
-        return { status: 429, json: {} };
-      }
-      if (req.url.includes("clients5.google.com")) {
-        if (req.url.includes("sl=zh-CN")) {
-          return { status: 200, json: ["I have a design review tomorrow."] };
-        }
-        return { status: 200, json: [["你好世界。", "en"]] };
-      }
-      throw new Error(`unexpected url: ${req.url}`);
+      const url = new URL((opts as { url: string }).url);
+      urls.push(url);
+      return { status: 200, json: [[["Xin ", "Hel"], ["chào", "lo"]]] };
     });
+    const joined = await translateGoogle("Hello", "en2vi");
+    expect(joined.translation).toBe("Xin chào");
+    expect(joined.engineLabel).toBe("Google Dịch");
+    await translateGoogle("Xin chào", "vi2en");
+    expect(urls.map((u) => [u.searchParams.get("sl"), u.searchParams.get("tl")])).toEqual([
+      ["auto", "vi"],
+      ["vi", "en"],
+    ]);
 
-    const ydMulti = await translateYoudaoSentence("Line one.\nLine two.", "en2zh");
-    expect(ydMulti.translation).toBe("第一行。\n第二行。");
-    expect(ydMulti.engineLabel).toBe("有道翻译");
-
-    requestedChunks.length = 0;
-    const longInput = "A".repeat(300) + "\n" + "B".repeat(300);
-    const ydChunked = await translateYoudaoSentence(longInput, "en2zh");
-    expect(requestedChunks).toHaveLength(2);
-    expect(ydChunked.translation).toContain("\n");
-
-    const ggZh = await translateGoogle("我明天有个 design review", "zh2en");
-    expect(ggZh.translation).toBe("I have a design review tomorrow.");
-
-    const ggEn = await translateGoogle("Hello world.", "en2zh");
-    expect(ggEn.translation).toBe("你好世界。");
+    setRequestHandler(async (opts) => {
+      const { url } = opts as { url: string };
+      if (url.includes("translate.googleapis.com")) return { status: 429, json: {} };
+      if (url.includes("sl=vi")) return { status: 200, json: ["Hello."] };
+      return { status: 200, json: [["Xin chào.", "en"]] };
+    });
+    expect((await translateGoogle("Xin chào.", "vi2en")).translation).toBe("Hello.");
+    expect((await translateGoogle("Hello.", "en2vi")).translation).toBe("Xin chào.");
   });
 
-  test("auto 路由：中英短句优先有道整句、日文跳过有道直走微软", async () => {
+  test("auto: Google trước, rồi Microsoft, rồi MyMemory; bỏ qua MyMemory với ngôn ngữ khác", async () => {
+    let calls: string[] = [];
+    let working = "google";
     setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      if (req.url.includes("dict.youdao.com/jsonapi_s")) {
-        return {
-          status: 200,
-          json: {
-            fanyi: {
-              tran: "I have a design review tomorrow and need to explain the new translation routing scheme clearly.",
-            },
-          },
-        };
+      const { url } = opts as { url: string };
+      const host = new URL(url).hostname;
+      calls.push(host);
+      if (host === "translate.googleapis.com" && working === "google") return { status: 200, json: googleJson("G") };
+      if (host === "edge.microsoft.com" && working === "microsoft") {
+        return { status: 200, json: [{ translations: [{ text: "M" }] }] };
       }
-      throw new Error(`should not call fallback when Youdao fanyi succeeds: ${req.url}`);
+      if (host === "api.mymemory.translated.net" && working === "mymemory") {
+        expect(new URL(url).searchParams.get("langpair")).toBe("en|vi");
+        return { status: 200, json: { responseStatus: 200, responseData: { translatedText: "Y" } } };
+      }
+      return { status: 500, text: "" };
     });
-    const mixRes = await translateSelection("我明天有个 design review，需要把新的翻译路由方案讲清楚。", {
-      sentenceEngine: "auto",
-    });
-    expect(mixRes.mode).toBe("sentence");
-    expect(mixRes.engineLabel).toBe("有道翻译");
-    expect(mixRes.translation).not.toMatch(/[\u4e00-\u9fff]/);
+    const run = async (engine: string, text = "Hello, world.") => {
+      working = engine;
+      calls = [];
+      resetBingSessionCache();
+      return await translateSelection(text, { sentenceEngine: "auto" });
+    };
 
-    resetBingSessionCache();
-    setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      if (req.url.includes("dict.youdao.com")) {
-        throw new Error("should skip Youdao for Japanese text");
-      }
-      if (req.url.includes("cn.bing.com/translator")) {
-        return { status: 200, text: BING_SAMPLE_HTML };
-      }
-      if (req.url.includes("/ttranslatev3")) {
-        return { status: 200, json: [{ translations: [{ text: "这是日语测试。" }] }] };
-      }
-      throw new Error(`unexpected url: ${req.url}`);
-    });
-    const jpRes = await translateSelection("これは日本語のテストです。", { sentenceEngine: "auto" });
-    expect(jpRes.engineLabel).toBe("微软翻译");
-    expect(jpRes.translation).toBe("这是日语测试。");
+    expect(await run("google")).toMatchObject({ translation: "G", engineId: "google", direction: "en2vi" });
+    expect(calls).toEqual(["translate.googleapis.com"]);
+    expect(await run("microsoft")).toMatchObject({ translation: "M", engineId: "microsoft" });
+    expect(await run("mymemory")).toMatchObject({ translation: "Y", engineId: "mymemory" });
+
+    const japanese = await run("mymemory", "これは日本語のテストです。");
+    expect(japanese.error).toContain("Microsoft Translator");
+    expect(calls).not.toContain("api.mymemory.translated.net");
   });
 
-  test("腾讯 TranSmart 保留多行换行，Google gtx 拼接分段结果", async () => {
-    setRequestHandler(async (opts) => {
-      const req = opts as { url: string; body?: string };
-      if (req.url.includes("transmart.qq.com")) {
-        const payload = JSON.parse(req.body!) as { source: { lang: string; text_list: string[] }; target: { lang: string } };
-        expect(payload.source).toEqual({ lang: "en", text_list: ["Line one.", "Line two."] });
-        expect(payload.target).toEqual({ lang: "zh" });
-        return {
-          status: 200,
-          json: { auto_translation: ["第一行。", "第二行。"] },
-        };
-      }
-      if (req.url.includes("translate.googleapis.com")) {
-        expect(req.url).toContain("sl=auto");
-        expect(req.url).toContain("tl=zh-CN");
-        return {
-          status: 200,
-          json: [[["你好", "Hello"], ["世界", " world"]]],
-        };
-      }
-      throw new Error(`unexpected url: ${req.url}`);
-    });
 
-    const tx = await translateTencent("Line one.\nLine two.", "en2zh");
-    expect(tx.translation).toBe("第一行。\n第二行。");
-    expect(tx.engineLabel).toBe("腾讯翻译");
-
-    const gg = await translateGoogle("Hello world", "en2zh");
-    expect(gg.translation).toBe("你好世界");
-    expect(gg.engineLabel).toBe("Google 翻译");
-  });
-
-  test("组合路由：短语有道未命中降级句子、auto 微软失败回退腾讯、超长拦截与手动锁定报错", async () => {
+  test("Chặn văn bản quá dài và không đổi nguồn khi người dùng chọn cố định", async () => {
     const tooLong = await translateSelection("a ".repeat(FINGERTIP_MAX_SENTENCE_LENGTH), {
       sentenceEngine: "auto",
     });
-    expect(tooLong.error).toContain("最多支持 2000 字符");
+    expect(tooLong.error).toContain("tối đa 2000 ký tự");
 
     setRequestHandler(async (opts) => {
       const req = opts as { url: string };
-      if (req.url.includes("dict.youdao.com")) {
-        return { status: 200, json: { meta: { input: "foo bar" } } };
-      }
-      if (req.url.includes("cn.bing.com")) {
-        return { status: 503, text: "" };
-      }
-      if (req.url.includes("transmart.qq.com")) {
-        return { status: 200, json: { auto_translation: ["占位短语"] } };
-      }
-      throw new Error(`unexpected url: ${req.url}`);
-    });
-
-    const downgraded = await translateSelection("foo bar", { sentenceEngine: "auto" });
-    expect(downgraded.mode).toBe("sentence");
-    expect(downgraded.translation).toBe("占位短语");
-    expect(downgraded.engineLabel).toBe("腾讯翻译");
-
-    setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      if (req.url.includes("translate.googleapis.com")) {
-        throw new Error("network unreachable");
-      }
-      throw new Error("should not call other engines");
+      expect(req.url).toContain("translate.googleapis.com");
+      throw new Error("network unreachable");
     });
     const lockedErr = await translateSelection("Hello, world.", { sentenceEngine: "google" });
-    expect(lockedErr.error).toContain("Google 翻译");
+    expect(lockedErr.error).toContain("Không kết nối được tới Google Dịch");
   });
 });
 
 describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发音隔离", () => {
   test("长句立即弹出加载态、译文保留换行、来源标签与复制交互、不自动朗读且译文区不误触发拖拽", async () => {
-    let cfg: FingertipConfig = { ...FINGERTIP_DEFAULTS, sentenceEngine: "tencent", autoPlayTTS: true };
+    let cfg: FingertipConfig = { ...FINGERTIP_DEFAULTS, sentenceEngine: "google", autoPlayTTS: true };
     const ctrl = new FingertipController({
       isStopped: () => false,
       getFingertipConfig: () => cfg,
@@ -527,7 +599,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     let resolveSentence!: (value: unknown) => void;
     setRequestHandler(async (opts) => {
       const req = opts as { url: string };
-      if (req.url.includes("transmart.qq.com")) {
+      if (req.url.includes("translate.googleapis.com")) {
         return await new Promise((resolve) => {
           resolveSentence = resolve;
         });
@@ -544,9 +616,9 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     const loadingPopover = document.querySelector<HTMLElement>(".fingertip-translation-popover");
     expect(loadingPopover).not.toBeNull();
     expect(loadingPopover?.classList.contains("fingertip-translation-loading")).toBe(true);
-    expect(loadingPopover?.querySelector(".popover-loading")?.textContent).toContain("翻译中");
+    expect(loadingPopover?.querySelector(".popover-loading")?.textContent).toContain("Đang dịch");
 
-    resolveSentence({ status: 200, json: { auto_translation: ["第一句。", "第二句。"] } });
+    resolveSentence({ status: 200, json: googleJson("Câu một.\nCâu hai.") });
     await vi.waitFor(() => {
       const el = document.querySelector(".fingertip-translation-popover");
       expect(el?.classList.contains("fingertip-translation-loading")).toBe(false);
@@ -556,8 +628,8 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     expect(popover.classList.contains("fingertip-mode-sentence")).toBe(true);
     expect(popover.querySelector(".popover-original-clamped")?.textContent).toBe("First sentence.\nSecond sentence.");
     const lines = [...popover.querySelectorAll(".popover-translation")].map((el) => el.textContent);
-    expect(lines).toEqual(["第一句。", "第二句。"]);
-    expect(popover.querySelector(".popover-engine-tag")?.textContent).toBe("腾讯翻译");
+    expect(lines).toEqual(["Câu một.", "Câu hai."]);
+    expect(popover.querySelector(".popover-engine-tag")?.textContent).toBe("Google Dịch");
     expect(popover.querySelector("button.popover-translation-tts")).toBeNull();
 
     expect(speakSpy).not.toHaveBeenCalled();
@@ -576,9 +648,9 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     const copyBtn = popover.querySelector<HTMLButtonElement>("button.popover-copy-btn")!;
     copyBtn.click();
     await vi.waitFor(() => {
-      expect(copyBtn.textContent).toContain("已复制");
+      expect(copyBtn.textContent).toContain("Đã chép");
     });
-    expect(writeText).toHaveBeenCalledWith("第一句。\n第二句。");
+    expect(writeText).toHaveBeenCalledWith("Câu một.\nCâu hai.");
 
     ctrl.dispose();
   });
@@ -592,14 +664,10 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
 
     setRequestHandler(async (opts) => {
       const req = opts as { url: string };
-      if (req.url.includes("dict.youdao.com/jsonapi_s")) {
+      if (req.url.includes("translate.googleapis.com")) {
         return {
           status: 200,
-          json: {
-            fanyi: {
-              tran: "I have a design review tomorrow and need to explain the new translation routing scheme clearly.",
-            },
-          },
+          json: googleJson("I have a design review tomorrow and need to explain the new translation routing scheme clearly."),
         };
       }
       throw new Error(`unexpected url: ${req.url}`);
@@ -608,7 +676,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     ctrl.watchDocument(document);
     const speakSpy = vi.spyOn(ctrl, "playTTS").mockImplementation(() => {});
 
-    mockSelection(document, "我明天有个 design review，需要把新的翻译路由方案讲清楚。");
+    mockSelection(document, "Ngày mai tôi có buổi design review, cần giải thích rõ phương án mới.");
     document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, ctrlKey: true }));
 
     await vi.waitFor(() => {
@@ -620,7 +688,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     const popover = document.querySelector<HTMLElement>(".fingertip-translation-popover")!;
     const transTtsBtn = popover.querySelector<HTMLButtonElement>("button.popover-translation-tts");
     expect(transTtsBtn).not.toBeNull();
-    expect(transTtsBtn?.title).toBe("点击朗读英文译文");
+    expect(transTtsBtn?.title).toBe("Đọc bản dịch tiếng Anh");
 
     transTtsBtn!.click();
     expect(speakSpy).toHaveBeenCalledWith(
@@ -642,12 +710,12 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
 
     setRequestHandler(async (opts) => {
       const req = opts as { url: string; body?: string };
-      if (req.url.includes("cn.bing.com/translator")) {
+      if (req.url.includes("www.bing.com/translator")) {
         return { status: 200, text: BING_SAMPLE_HTML };
       }
       if (req.url.includes("/tfettts")) {
         fetchCount++;
-        expect(req.body).toContain("zh-CN-YunxiNeural");
+        expect(req.body).toContain("vi-VN-NamMinhNeural");
         expect(req.body).toContain(encodeURIComponent("+10%"));
         return { status: 200, arrayBuffer: new Uint8Array([1, 2, 3, 4]).buffer };
       }
@@ -689,9 +757,9 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
       },
     } as unknown as Window;
 
-    speakSmart("我明天有个 design review，需要把新的翻译路由方案讲清楚。", "us", fakeWin, {
+    speakSmart("Ngày mai tôi có buổi design review, cần giải thích rõ phương án mới.", "us", fakeWin, {
       ttsService: "youdao",
-      bingVoiceZh: "zh-CN-YunxiNeural",
+      bingVoiceVi: "vi-VN-NamMinhNeural",
       ttsRate: "+10%",
     });
 
@@ -703,10 +771,10 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     expect(spoken).toHaveLength(0);
 
     setRequestHandler(async () => ({ status: 500, text: "" }));
-    const ok = await speakWithBingNeural("我明天有个 design review", "us", fakeWin, { ttsRate: "+10%" });
+    const ok = await speakWithBingNeural("Ngày mai tôi có design review", "us", fakeWin, { ttsRate: "+10%" });
     expect(ok).toBe(false);
     expect(spoken).toHaveLength(1);
-    expect(spoken[0]!.lang).toBe("zh-CN");
+    expect(spoken[0]!.lang).toBe("vi-VN");
     expect(spoken[0]!.rate).toBe(1.1);
   });
 
@@ -732,7 +800,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     let ttsCalls = 0;
     setRequestHandler(async (opts) => {
       const req = opts as { url: string };
-      if (req.url.includes("cn.bing.com/translator")) {
+      if (req.url.includes("www.bing.com/translator")) {
         pageCalls++;
         return { status: 200, text: BING_SAMPLE_HTML };
       }
@@ -758,7 +826,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     let releaseTts: (() => void) | null = null;
     setRequestHandler(async (opts) => {
       const req = opts as { url: string };
-      if (req.url.includes("cn.bing.com/translator")) {
+      if (req.url.includes("www.bing.com/translator")) {
         return { status: 200, text: BING_SAMPLE_HTML };
       }
       if (req.url.includes("/tfettts")) {
@@ -802,10 +870,10 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     try {
       popover.show(document, {
         mode: "sentence",
-        direction: "zh2en",
+        direction: "vi2en",
         text: "Hello world.",
-        originalText: "你好世界。",
-        speakLang: "zh-CN",
+        originalText: "Chào thế giới.",
+        speakLang: "vi-VN",
         accent: "us",
         showPhonetic: false,
         phoneticMode: "both",
@@ -827,7 +895,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
       headerTtsBtn.click();
       expect(headerTtsBtn.classList.contains("is-loading")).toBe(true);
       expect(headerTtsBtn.getAttribute("aria-busy")).toBe("true");
-      expect(headerTtsBtn.title).toBe("正在加载发音…");
+      expect(headerTtsBtn.title).toBe("Đang tải phát âm…");
 
       await vi.waitFor(() => {
         expect(releaseTts).not.toBeNull();
@@ -838,7 +906,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
         expect(headerTtsBtn.classList.contains("is-loading")).toBe(false);
       });
       expect(headerTtsBtn.getAttribute("aria-busy")).toBe("false");
-      expect(headerTtsBtn.title).toBe("点击发音");
+      expect(headerTtsBtn.title).toBe("Nghe phát âm");
 
       headerTtsBtn.click();
       expect(headerTtsBtn.classList.contains("is-loading")).toBe(true);
@@ -945,7 +1013,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
       const translatedSentence = "One two three.";
       popover.show(document, {
         mode: "sentence",
-        direction: "zh2en",
+        direction: "vi2en",
         text: translatedSentence,
         originalText: originalSentence,
         speakLang: "en",
@@ -1102,7 +1170,7 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
 
     setRequestHandler(async (opts) => {
       const req = opts as { url: string };
-      if (req.url.includes("cn.bing.com/translator")) {
+      if (req.url.includes("www.bing.com/translator")) {
         return { status: 200, text: BING_SAMPLE_HTML };
       }
       if (req.url.includes("/tfettts")) {
@@ -1155,18 +1223,18 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     await speakWithBingNeural("Hello", "us", fakeWin, { bingVoiceEnUs: "en-US-GuyNeural" });
     await speakWithBingNeural("Hello", "uk", fakeWin, { bingVoiceEnGb: "en-GB-SoniaNeural" });
     await speakWithBingNeural("Hello", "uk", fakeWin, { bingVoiceEnGb: "en-GB-RyanNeural" });
-    await speakWithBingNeural("你好世界", "us", fakeWin, { bingVoiceZh: "zh-CN-XiaoxiaoNeural" });
-    await speakWithBingNeural("你好世界", "us", fakeWin, { bingVoiceZh: "zh-CN-YunxiNeural" });
-    await speakWithBingNeural("你好世界", "us", fakeWin, { bingVoiceZh: "zh-CN-YunjianNeural" });
+    await speakWithBingNeural("Chào thế giới", "us", fakeWin, { bingVoiceVi: "vi-VN-HoaiMyNeural" });
+    await speakWithBingNeural("Chào thế giới", "uk", fakeWin, { bingVoiceVi: "vi-VN-NamMinhNeural" });
+    await speakWithBingNeural("你好世界", "us", fakeWin);
 
     expect(edgeCalls.map((c) => c.voice)).toEqual([
       "en-US-AriaNeural",
       "en-US-GuyNeural",
       "en-GB-SoniaNeural",
       "en-GB-RyanNeural",
+      "vi-VN-HoaiMyNeural",
+      "vi-VN-NamMinhNeural",
       "zh-CN-XiaoxiaoNeural",
-      "zh-CN-YunxiNeural",
-      "zh-CN-YunjianNeural",
     ]);
     expect(bingCalls).toBe(0);
     expect(spoken).toHaveLength(0);
@@ -1185,9 +1253,28 @@ describe("句子弹窗 UI、复制按钮、加载态、中文 TTS 与自动发�
     expect(spoken).toHaveLength(1);
   });
 
-  test("fingertipData 接受 zh-CN-YunjianNeural 并将已下线的 zh-CN-XiaochenNeural 平滑回退至默认音色", () => {
-    expect(fingertipData({ bingVoiceZh: "zh-CN-YunjianNeural" }).bingVoiceZh).toBe("zh-CN-YunjianNeural");
-    expect(fingertipData({ bingVoiceZh: "zh-CN-XiaochenNeural" }).bingVoiceZh).toBe(FINGERTIP_DEFAULTS.bingVoiceZh);
+  test("Chữ có dấu tiếng Việt được đọc và tô sáng nguyên từ", () => {
+    const text = "Tiếng Việt: sửa user_message_delta";
+    expect(normalizeForTts(text).spokenText).toBe("Tiếng Việt: sửa user message delta");
+    expect(estimateCharIndexInChunk("Tiếng Việt", 0.2)).toBe("Tiếng".length);
+
+    const popover = new FingertipPopover();
+    popover.show(document, {
+      mode: "sentence",
+      direction: "vi2en",
+      text: "Hello",
+      originalText: "Tiếng Việt!",
+      accent: "us",
+      showPhonetic: false,
+      phoneticMode: "both",
+      showCategory: false,
+      x: 0,
+      y: 0,
+      onPlayTTS: () => {},
+    });
+    const tokens = [...popover.getElement()!.querySelectorAll(".popover-original .tts-token")];
+    expect(tokens.map((el) => el.textContent)).toEqual(["Tiếng", "Việt", "!"]);
+    popover.hide();
   });
 });
 
@@ -1364,13 +1451,12 @@ describe("TTS 符号清洗、技术标识符拆分与路由保护", () => {
       isStopped: () => false,
       getFingertipConfig: () => ({ ...FINGERTIP_DEFAULTS }),
     });
-    setRequestHandler(async () => ({
-      status: 200,
-      json: {
-        simple: { query: "well-known", word: [{ usphone: "ˌwel ˈnoʊn", ukphone: "ˌwel ˈnəʊn" }] },
-        ec: { word: { trs: [{ pos: "adj.", tran: "众所周知的" }] } },
-      },
-    }));
+    setRequestHandler(async (opts) =>
+      (opts as { url: string }).url.includes("dict.youdao.com")
+        ? { status: 200, json: { simple: { word: [{ usphone: "ˌwel ˈnoʊn", ukphone: "ˌwel ˈnəʊn" }] } } }
+        : { status: 200, json: googleJson("nổi tiếng", [["adjective", ["nổi tiếng"]]]) },
+    );
+
 
     const origAudio = window.Audio;
     Object.defineProperty(window, "Audio", {
@@ -1552,7 +1638,7 @@ describe("复合标识符展开翻译、微软 Edge 直连与免费兜底链", (
       const req = opts as { url: string; body?: string };
       if (req.url.includes("edge.microsoft.com/translate/translatetext")) {
         edgeCalls.push({ url: req.url, body: req.body || "" });
-        if (req.url.includes("from=zh-CHS")) {
+        if (req.url.includes("from=vi")) {
           return { status: 200, json: [{ translations: [{ text: "Reply timeout." }] }] };
         }
         return { status: 200, json: [{ translations: [{ text: "回复超时" }] }] };
@@ -1560,15 +1646,15 @@ describe("复合标识符展开翻译、微软 Edge 直连与免费兜底链", (
       throw new Error(`should not hit Bing web when Edge succeeds: ${req.url}`);
     });
 
-    const enRes = await translateMicrosoft("reply-timeout", "en2zh");
+    const enRes = await translateMicrosoft("reply-timeout", "en2vi");
     expect(enRes.translation).toBe("回复超时");
-    expect(enRes.engineLabel).toBe("微软翻译");
-    expect(edgeCalls[0]!.url).toContain("from=&to=zh-CHS");
+    expect(enRes.engineLabel).toBe("Microsoft Translator");
+    expect(edgeCalls[0]!.url).toContain("from=&to=vi");
     expect(edgeCalls[0]!.body).toBe(JSON.stringify(["reply-timeout"]));
 
-    const zhRes = await translateMicrosoft("应答超时。", "zh2en");
+    const zhRes = await translateMicrosoft("应答超时。", "vi2en");
     expect(zhRes.translation).toBe("Reply timeout.");
-    expect(edgeCalls[1]!.url).toContain("from=zh-CHS&to=en");
+    expect(edgeCalls[1]!.url).toContain("from=vi&to=en");
 
     resetBingSessionCache();
     setRequestHandler(async (opts) => {
@@ -1576,7 +1662,7 @@ describe("复合标识符展开翻译、微软 Edge 直连与免费兜底链", (
       if (req.url.includes("edge.microsoft.com/translate/translatetext")) {
         return { status: 500, text: "" };
       }
-      if (req.url.includes("cn.bing.com/translator")) {
+      if (req.url.includes("www.bing.com/translator")) {
         return { status: 200, text: BING_SAMPLE_HTML };
       }
       if (req.url.includes("/ttranslatev3")) {
@@ -1584,144 +1670,34 @@ describe("复合标识符展开翻译、微软 Edge 直连与免费兜底链", (
       }
       throw new Error(`unexpected url: ${req.url}`);
     });
-    const fallbackRes = await translateMicrosoft("Hello world", "en2zh");
+    const fallbackRes = await translateMicrosoft("Hello world", "en2vi");
     expect(fallbackRes.translation).toBe("网页回退译文");
   });
 
-  test("translateSelection 对带连字符的未收录词展开空格重试有道与微软 Edge，全链失败时兜底 MyMemory", async () => {
-    const youdaoQueries: string[] = [];
+  test("translateSelection tách định danh ghép trước khi dịch, nhưng tra từ điển bằng từ gốc", async () => {
+    const googleQueries: string[] = [];
     setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      if (req.url.includes("dict.youdao.com/jsonapi_s")) {
-        const q = decodeURIComponent(req.url.split("q=")[1] || "");
-        youdaoQueries.push(q);
-        if (q === "reply-timeout") {
-          return { status: 200, json: { meta: { input: "reply-timeout" } } };
-        }
-        if (q === "reply timeout") {
-          return { status: 200, json: { fanyi: { tran: "应答超时" } } };
-        }
+      const url = new URL((opts as { url: string }).url);
+      if (url.hostname === "translate.googleapis.com") {
+        googleQueries.push(url.searchParams.get("q")!);
+        return { status: 200, json: googleJson("số lần thử lại tối đa") };
       }
-      throw new Error(`unexpected url: ${req.url}`);
+      return { status: 200, json: {} };
     });
-
-    const ydHit = await translateSelection("reply-timeout", { sentenceEngine: "auto" });
-    expect(ydHit.mode).toBe("sentence");
-    expect(ydHit.translation).toBe("应答超时");
-    expect(ydHit.engineLabel).toBe("有道翻译");
-    expect(youdaoQueries).toEqual(["reply-timeout", "reply timeout"]);
-
-    const edgeBodies: string[] = [];
-    setRequestHandler(async (opts) => {
-      const req = opts as { url: string; body?: string };
-      if (req.url.includes("dict.youdao.com/jsonapi_s")) {
-        return { status: 200, json: { meta: { input: "max-retry-count" } } };
-      }
-      if (req.url.includes("edge.microsoft.com/translate/translatetext")) {
-        edgeBodies.push(req.body || "");
-        return { status: 200, json: [{ translations: [{ text: "最大重试次数" }] }] };
-      }
-      throw new Error(`unexpected url: ${req.url}`);
-    });
-
-    const edgeHit = await translateSelection("max-retry-count", { sentenceEngine: "auto" });
-    expect(edgeHit.translation).toBe("最大重试次数");
-    expect(edgeHit.engineLabel).toBe("微软翻译");
-    expect(edgeBodies).toEqual([JSON.stringify(["max retry count"])]);
-
-    resetBingSessionCache();
-    setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      if (req.url.includes("dict.youdao.com") || req.url.includes("edge.microsoft.com") || req.url.includes("cn.bing.com")) {
-        return { status: 403, text: "" };
-      }
-      if (req.url.includes("transmart.qq.com")) {
-        throw new Error("timeout");
-      }
-      if (req.url.includes("api.mymemory.translated.net/get")) {
-        return {
-          status: 200,
-          json: {
-            responseStatus: 200,
-            quotaFinished: false,
-            responseData: { translatedText: "回复超时" },
-          },
-        };
-      }
-      throw new Error(`unexpected url: ${req.url}`);
-    });
-
-    const mmHit = await translateSelection("reply-timeout", { sentenceEngine: "auto" });
-    expect(mmHit.translation).toBe("回复超时");
-    expect(mmHit.engineLabel).toBe("MyMemory");
-
-    const mmDirect = await translateMyMemory("reply timeout", "en2zh");
-    expect(mmDirect.translation).toBe("回复超时");
-    expect(mmDirect.engineId).toBe("mymemory");
+    const hit = await translateSelection("max-retry-count", { sentenceEngine: "auto" });
+    expect(hit).toMatchObject({ mode: "sentence", translation: "số lần thử lại tối đa", engineLabel: "Google Dịch" });
+    expect(googleQueries).toEqual(["max-retry-count", "max retry count"]);
   });
 
-  test("translateYoudao 保留原始大小写命中 XMLHttpRequest 与 REST，并过滤复合词无正式释义的 web_trans 噪声", async () => {
-    const requestedUrls: string[] = [];
+  test("translateMyMemory gửi đúng cặp ngôn ngữ theo chiều dịch", async () => {
+    const pairs: Array<string | null> = [];
     setRequestHandler(async (opts) => {
-      const req = opts as { url: string };
-      requestedUrls.push(req.url);
-      if (req.url.includes("q=XMLHttpRequest")) {
-        return {
-          status: 200,
-          json: {
-            meta: { input: "XMLHttpRequest" },
-            ec: {
-              web_trans: ["对象", "请求"],
-              word: { trs: [{ tran: "可扩展超文本传输请求（计算机术语）" }] },
-            },
-          },
-        };
-      }
-      if (req.url.includes("q=REST")) {
-        return {
-          status: 200,
-          json: {
-            meta: { input: "REST" },
-            ec: {
-              word: { trs: [{ pos: "abbr.", tran: "表述性状态转移（Representational State Transfer）" }] },
-            },
-          },
-        };
-      }
-      if (req.url.includes("q=WebSocket")) {
-        return {
-          status: 200,
-          json: {
-            meta: { input: "WebSocket" },
-            ec: { web_trans: ["实验性", "协议"] },
-          },
-        };
-      }
-      if (req.url.includes("edge.microsoft.com/translate/translatetext")) {
-        return {
-          status: 200,
-          json: [{ translations: [{ text: "Web 套接字" }] }],
-        };
-      }
-      throw new Error(`unexpected url: ${req.url}`);
+      pairs.push(new URL((opts as { url: string }).url).searchParams.get("langpair"));
+      return { status: 200, json: { responseStatus: 200, responseData: { translatedText: "ok" } } };
     });
-
-    const xhrRes = await translateYoudao("XMLHttpRequest");
-    expect(xhrRes.error).toBeUndefined();
-    expect(xhrRes.meanings).toEqual([{ pos: "", def: "可扩展超文本传输请求（计算机术语）" }]);
-    expect(requestedUrls[0]).toContain("q=XMLHttpRequest");
-
-    const restRes = await translateYoudao("REST");
-    expect(restRes.error).toBeUndefined();
-    expect(restRes.meanings?.[0]?.def).toContain("表述性状态转移");
-    expect(requestedUrls[1]).toContain("q=REST");
-
-    const wsDictRes = await translateYoudao("WebSocket");
-    expect(wsDictRes.error).toContain("未找到");
-
-    const wsRouteRes = await translateSelection("WebSocket", { sentenceEngine: "auto" });
-    expect(wsRouteRes.mode).toBe("sentence");
-    expect(wsRouteRes.translation).toBe("Web 套接字");
-    expect(wsRouteRes.engineLabel).toBe("微软翻译");
+    await translateMyMemory("reply timeout", "en2vi");
+    await translateMyMemory("hết giờ", "vi2en");
+    expect(pairs).toEqual(["en|vi", "vi|en"]);
   });
+
 });
