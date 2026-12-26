@@ -17,6 +17,14 @@ Tiếng Việt không dấu không phân biệt được với tiếng Anh nên 
 
 ## Cài đặt
 
+### Tải bản phát hành
+
+1. Tải `fingertip-translation.zip` từ [Releases](https://github.com/haotham/obsdian-fingertip-translation/releases/latest).
+2. Giải nén vào `<vault>/.obsidian/plugins/`, sao cho có file `.obsidian/plugins/fingertip-translation/main.js`.
+3. Tải lại Obsidian rồi bật plugin trong **Settings → Community plugins**.
+
+### Tự build
+
 ```bash
 git clone https://github.com/haotham/obsdian-fingertip-translation.git
 cd obsdian-fingertip-translation

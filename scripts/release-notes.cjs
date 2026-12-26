@@ -39,9 +39,9 @@ if (!body) {
   process.exit(1);
 }
 
-const repo = process.env.GITHUB_REPOSITORY || "huangchen-byte/obsdian-fingertip-translation";
+const repo = process.env.GITHUB_REPOSITORY || "haotham/obsdian-fingertip-translation";
 const compare = process.env.PREVIOUS_TAG
-  ? `\n\n**完整对比**：https://github.com/${repo}/compare/${process.env.PREVIOUS_TAG}...${version}`
+  ? `\n\n**So sánh đầy đủ**: https://github.com/${repo}/compare/${process.env.PREVIOUS_TAG}...${version}`
   : "";
 
 process.stdout.write(`${body}${compare}\n`);

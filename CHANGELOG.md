@@ -1,4 +1,4 @@
-# Chưa phát hành
+# 2.0.0
 
 Chuyển plugin từ dịch Anh - Trung sang Anh - Việt:
 
