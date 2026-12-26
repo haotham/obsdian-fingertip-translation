@@ -12,6 +12,7 @@ import {
   type DictionaryMeaning,
   type DictionaryPhonetics,
 } from "./dictionary";
+import { translateGemini } from "./gemini";
 import {
   SentenceEngineError,
   translateGoogle,
@@ -29,7 +30,8 @@ export interface FingertipLookupResult {
   direction?: TranslationDirection;
   engineId?: SentenceTranslationResult["engineId"];
   engineLabel?: string;
-  fallbackFrom?: string;
+  /** Lý do Gemini không dùng được, khi bản dịch đến từ nguồn dự phòng. */
+  fallbackReason?: string;
   meanings?: DictionaryMeaning[];
   phonetics?: DictionaryPhonetics;
   categories?: string[];
@@ -39,6 +41,8 @@ export interface FingertipLookupResult {
 
 export interface TranslateSelectionOptions {
   sentenceEngine: FingertipSentenceEngine;
+  /** Chỉ cần khi sentenceEngine là "gemini". */
+  geminiApiKey?: string;
   signal?: AbortSignal;
 }
 
@@ -106,6 +110,7 @@ async function runSentenceRoute(
 ): Promise<FingertipLookupResult> {
   const direction = detectDirection(text);
   const { sentenceEngine, signal } = options;
+  let fallbackReason: string | undefined;
 
   try {
     let res: SentenceTranslationResult;
@@ -115,6 +120,14 @@ async function runSentenceRoute(
       res = await translateMicrosoft(text, direction, signal);
     } else if (sentenceEngine === "mymemory") {
       res = await translateMyMemory(text, direction, signal);
+    } else if (sentenceEngine === "gemini") {
+      try {
+        res = await translateGemini(text, direction, options.geminiApiKey ?? "", signal);
+      } catch (geminiErr) {
+        if (isCancelled(geminiErr, signal)) throw geminiErr;
+        fallbackReason = geminiErr instanceof Error ? geminiErr.message : "Gemini: lỗi không rõ";
+        res = await runFreeChain(text, direction, signal, skipGoogle);
+      }
     } else {
       res = await runFreeChain(text, direction, signal, skipGoogle);
     }
@@ -125,6 +138,7 @@ async function runSentenceRoute(
       direction: res.direction,
       engineId: res.engineId,
       engineLabel: res.engineLabel,
+      fallbackReason,
     };
   } catch (err) {
     if (isCancelled(err, signal)) {
@@ -134,7 +148,7 @@ async function runSentenceRoute(
       mode: "sentence",
       translation: "",
       direction,
-      error: formatEngineError(err),
+      error: fallbackReason ? `${fallbackReason}. ${formatEngineError(err)}` : formatEngineError(err),
     };
   }
 }

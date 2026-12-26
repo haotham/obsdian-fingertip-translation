@@ -23,6 +23,7 @@ export {
   setEdgeTtsFetcherForTest,
   type EdgeTtsFetcher,
 } from "./edge-tts";
+export { GEMINI_MODEL, translateGemini } from "./gemini";
 export { SentenceEngineError, type EngineErrorCode } from "./engine-http";
 export { FingertipPopover, calculateBestPosition, type FingertipPopoverOptions } from "./popover";
 export {

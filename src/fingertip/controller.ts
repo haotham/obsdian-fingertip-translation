@@ -16,6 +16,7 @@ export interface FingertipPopoverWeavePayload {
 export interface FingertipHost {
   isStopped(): boolean;
   getFingertipConfig(): FingertipConfig;
+  getGeminiApiKey?(): string;
   renderPopoverWeaveActions?: (container: HTMLElement, doc: Document, payload: FingertipPopoverWeavePayload) => void;
 }
 
@@ -179,6 +180,7 @@ export class FingertipController {
 
     const result = await translateSelection(text, {
       sentenceEngine: initialCfg.sentenceEngine,
+      geminiApiKey: this.host.getGeminiApiKey?.(),
       signal: abortCtrl?.signal,
     });
 
@@ -211,7 +213,7 @@ export class FingertipController {
       showCategory: cfg.showCategory,
       hasError: Boolean(result.error),
       engineLabel: result.engineLabel,
-      isFallback: Boolean(result.fallbackFrom),
+      fallbackReason: result.fallbackReason,
       x: anchorX,
       y: anchorY,
       meanings: result.meanings,

@@ -20,7 +20,12 @@ function createTestPlugin(opts?: {
   const tabs: TranslationSettingTab[] = [];
   let savedData: unknown = opts?.initialData ?? null;
 
+  const secrets = new Map<string, string>();
   const mockApp = {
+    secretStorage: {
+      getSecret: (id: string) => secrets.get(id) ?? null,
+      setSecret: (id: string, value: string) => void secrets.set(id, value),
+    },
     plugins: {
       getPlugin: (id: string) => {
         if (id === "weave" && opts?.weaveApi) {
@@ -405,6 +410,7 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
       "google",
       "microsoft",
       "mymemory",
+      "gemini",
     ]);
 
     // 切换 TTS 为 browser 时隐藏微软神经音色子区域
@@ -426,6 +432,42 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
       expect(cards.every((c) => c.dataset.disabled === "true")).toBe(true);
     });
 
+    plugin.onunload();
+  });
+
+  test("Gemini: key lưu ngoài data.json, nút Kiểm tra và bản dịch đều dùng key đó", async () => {
+    const { plugin, tabs, getSavedData } = createTestPlugin({ initialData: { sentenceEngine: "gemini" } });
+    const usedKeys: string[] = [];
+    setRequestHandler(async (opts) => {
+      const req = opts as { url: string; headers: Record<string, string> };
+      expect(req.url).toContain("generativelanguage.googleapis.com");
+      usedKeys.push(req.headers["x-goog-api-key"]!);
+      return {
+        status: 200,
+        json: { candidates: [{ content: { parts: [{ text: "Chào buổi sáng!" }] }, finishReason: "STOP" }] },
+      };
+    });
+    await plugin.onload();
+    const tab = tabs[0]!;
+    tab.display();
+
+    const input = tab.containerEl.querySelector<HTMLInputElement>("input[type='password']")!;
+    input.value = "  SECRET-KEY ";
+    input.dispatchEvent(new Event("input"));
+    [...tab.containerEl.querySelectorAll("button")].find((b) => b.textContent === "Kiểm tra")!.click();
+    await vi.waitFor(() => expect(noticeMessages.join()).toContain("Gemini hoạt động"));
+
+    const res = await plugin.getOfficialAPI().lookup("Good morning, everyone.");
+    expect(res).toMatchObject({ ok: true, source: "gemini", translation: "Chào buổi sáng!" });
+    expect(usedKeys).toEqual(["SECRET-KEY", "SECRET-KEY"]);
+
+    await plugin.saveSettings({ accent: "uk" });
+    expect(JSON.stringify(getSavedData())).not.toContain("SECRET-KEY");
+
+    // Đổi sang nguồn khác thì ô nhập key biến mất
+    await plugin.saveSettings({ sentenceEngine: "auto" });
+    tab.display();
+    expect(tab.containerEl.querySelector("input[type='password']")).toBeNull();
     plugin.onunload();
   });
 });

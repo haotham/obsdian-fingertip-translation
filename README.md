@@ -35,10 +35,18 @@ Plugin dùng cùng ID `fingertip-translation` với bản gốc, nên không cà
 | Google Dịch | Nghĩa của từ, dịch câu (ưu tiên trong chế độ Tự động) |
 | Microsoft Translator | Dịch câu, dự phòng thứ nhất |
 | MyMemory | Dịch câu tối đa 450 ký tự, dự phòng thứ hai |
+| Gemini Flash-Lite | Dịch câu, tùy chọn, cần API key riêng |
 | Youdao | Chỉ lấy phiên âm, nhãn kỳ thi và âm thanh phát âm từ tiếng Anh |
 | Microsoft Edge Read Aloud | Giọng đọc AI |
 
-Đây là các endpoint miễn phí không chính thức, có thể bị giới hạn hoặc thay đổi bất kỳ lúc nào. Văn bản bạn bôi đen được gửi tới các dịch vụ này.
+Trừ Gemini, đây là các endpoint miễn phí không chính thức, có thể bị giới hạn hoặc thay đổi bất kỳ lúc nào. Văn bản bạn bôi đen được gửi tới các dịch vụ này.
+
+### Dùng Gemini để dịch câu
+
+1. Tạo API key tại [Google AI Studio](https://aistudio.google.com/apikey).
+2. Trong cài đặt plugin, chọn **Nguồn dịch câu → Gemini Flash-Lite**, dán key rồi bấm **Kiểm tra**.
+
+Tra từ đơn vẫn dùng Google Dịch. Khi Gemini lỗi hoặc hết lượt, plugin tự chuyển sang Google Dịch và ghi rõ lý do ở góc dưới cửa sổ dịch. Key được lưu trong kho bí mật của Obsidian, không nằm trong file cài đặt của plugin. Với gói miễn phí, Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm.
 
 ## Phát triển
 
@@ -55,6 +63,7 @@ npm test
 | `src/fingertip/dictionary.ts` | Tra nghĩa (Google) và phiên âm (Youdao) |
 | `src/fingertip/router.ts` | Chọn tuyến dịch và nguồn dự phòng |
 | `src/fingertip/sentence-engines.ts` | Các nguồn dịch câu |
+| `src/fingertip/gemini.ts`, `src/gemini-key.ts` | Dịch bằng Gemini và lưu API key |
 | `src/fingertip/tts*.ts`, `edge-tts.ts` | Phát âm |
 | `src/settings.ts` | Trang cài đặt |
 

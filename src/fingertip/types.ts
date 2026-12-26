@@ -4,7 +4,7 @@ export type FingertipTriggerMode = "ctrl" | "auto";
 export type FingertipTtsService = "youdao" | "bing" | "browser";
 export type FingertipAccent = "us" | "uk";
 export type FingertipPhoneticMode = "single" | "both";
-export type FingertipSentenceEngine = "auto" | "google" | "microsoft" | "mymemory";
+export type FingertipSentenceEngine = "auto" | "google" | "microsoft" | "mymemory" | "gemini";
 export type FingertipBingVoiceEnUs = "en-US-AriaNeural" | "en-US-JennyNeural" | "en-US-GuyNeural";
 export type FingertipBingVoiceEnGb = "en-GB-SoniaNeural" | "en-GB-RyanNeural";
 export type FingertipBingVoiceVi = "vi-VN-HoaiMyNeural" | "vi-VN-NamMinhNeural";
@@ -17,6 +17,7 @@ const SENTENCE_ENGINES = new Set<FingertipSentenceEngine>([
   "google",
   "microsoft",
   "mymemory",
+  "gemini",
 ]);
 const TTS_SERVICES = new Set<FingertipTtsService>(["youdao", "bing", "browser"]);
 const EN_US_VOICES = new Set<FingertipBingVoiceEnUs>([

@@ -26,7 +26,7 @@ export interface FingertipPopoverOptions {
   showCategory: boolean;
   hasError?: boolean;
   engineLabel?: string;
-  isFallback?: boolean;
+  fallbackReason?: string;
   x: number;
   y: number;
   meanings?: DictionaryMeaning[];
@@ -257,9 +257,12 @@ export class FingertipPopover {
       const engineTag = element(
         doc,
         "span",
-        options.isFallback ? "popover-engine-tag is-fallback" : "popover-engine-tag",
+        options.fallbackReason ? "popover-engine-tag is-fallback" : "popover-engine-tag",
         options.engineLabel || "Dịch câu",
       );
+      if (options.fallbackReason) {
+        engineTag.textContent += ` (${options.fallbackReason})`;
+      }
 
       const copyBtn = element(doc, "button", "popover-copy-btn");
       copyBtn.type = "button";

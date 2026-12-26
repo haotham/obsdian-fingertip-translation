@@ -36,6 +36,7 @@ import {
   splitTextForBingTts,
   splitTextForBingTtsWithOffsets,
   stopAll,
+  translateGemini,
   translateGoogle,
   translateMicrosoft,
   translateMyMemory,
@@ -227,6 +228,88 @@ describe("Tra từ Anh - Việt", () => {
       engineId: "microsoft",
       phonetics: { us: "ˈæpl" },
     });
+  });
+});
+
+describe("Gemini Flash-Lite", () => {
+  const geminiJson = (text: string, finishReason = "STOP") => ({
+    candidates: [{ content: { parts: [{ text: "nháp", thought: true }, { text }] }, finishReason }],
+  });
+
+  test("gửi key trong header, không để lộ trong URL, và nêu đúng ngôn ngữ đích", async () => {
+    const requests: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+    setRequestHandler(async (opts) => {
+      requests.push(opts as (typeof requests)[number]);
+      return { status: 200, json: geminiJson(" Xin chào. ") };
+    });
+    expect(await translateGemini("Hello.", "en2vi", "KEY-1")).toMatchObject({
+      translation: "Xin chào.",
+      engineId: "gemini",
+    });
+    await translateGemini("Xin chào.", "vi2en", "KEY-1");
+    expect(requests[0]!.headers["x-goog-api-key"]).toBe("KEY-1");
+    expect(requests[0]!.url).not.toContain("KEY-1");
+    const bodies = requests.map(
+      (r) => JSON.parse(r.body) as { systemInstruction: { parts: [{ text: string }] }; contents: [{ parts: [{ text: string }] }] },
+    );
+    expect(bodies[0]!.contents[0].parts[0].text).toBe("Hello.");
+    expect(bodies[0]!.systemInstruction.parts[0].text).toContain("Vietnamese");
+    expect(bodies[1]!.systemInstruction.parts[0].text).toContain("English");
+  });
+
+  test("mọi lỗi của Gemini đều chuyển sang Google và nêu lý do", async () => {
+    const invalidKey = { error: { code: 400, details: [{ reason: "API_KEY_INVALID" }] } };
+    const cases: Array<[string, unknown, string]> = [
+      ["", null, "chưa nhập API key"],
+      ["K", { status: 400, json: invalidKey }, "API key không hợp lệ"],
+      ["K", { status: 429, json: {} }, "hết lượt"],
+      ["K", { status: 503, json: {} }, "quá tải"],
+      ["K", { status: 200, json: geminiJson("dở dang", "MAX_TOKENS") }, "bị ngắt"],
+      ["K", { status: 200, json: { promptFeedback: { blockReason: "SAFETY" } } }, "không trả về bản dịch"],
+    ];
+    for (const [geminiApiKey, response, reason] of cases) {
+      let geminiCalls = 0;
+      setRequestHandler(async (opts) => {
+        if ((opts as { url: string }).url.includes("generativelanguage")) {
+          geminiCalls++;
+          return response;
+        }
+        return { status: 200, json: googleJson("bản Google") };
+      });
+      const res = await translateSelection("Hello, world.", { sentenceEngine: "gemini", geminiApiKey });
+      expect(res).toMatchObject({ translation: "bản Google", engineId: "google" });
+      expect(res.fallbackReason).toContain(reason);
+      expect(geminiCalls).toBe(geminiApiKey ? 1 : 0);
+    }
+
+    setRequestHandler(async () => ({ status: 429, json: {} }));
+    const allFailed = await translateSelection("これはテストです", { sentenceEngine: "gemini", geminiApiKey: "K" });
+    expect(allFailed.error).toContain("Gemini: hết lượt");
+  });
+
+  test("tra từ đơn vẫn dùng Google, không tốn lượt Gemini", async () => {
+    setRequestHandler(async (opts) => {
+      const { url } = opts as { url: string };
+      expect(url).not.toContain("generativelanguage");
+      if (url.includes("dict.youdao.com")) return { status: 500, json: {} };
+      return { status: 200, json: googleJson("táo", [["noun", ["quả táo"]]]) };
+    });
+    const res = await translateSelection("apple", { sentenceEngine: "gemini", geminiApiKey: "K" });
+    expect(res).toMatchObject({ mode: "word", engineId: "google" });
+    expect(res.fallbackReason).toBeUndefined();
+  });
+
+  test("cửa sổ dịch hiện lý do khi phải dùng nguồn dự phòng", () => {
+    const popover = new FingertipPopover();
+    popover.show(document, {
+      mode: "sentence", text: "Xin chào", originalText: "Hello.", accent: "us", showPhonetic: false,
+      phoneticMode: "both", showCategory: false, engineLabel: "Google Dịch",
+      fallbackReason: "Gemini: chưa nhập API key", x: 0, y: 0, onPlayTTS: () => {},
+    });
+    const tag = popover.getElement()!.querySelector(".popover-engine-tag")!;
+    expect(tag.textContent).toBe("Google Dịch (Gemini: chưa nhập API key)");
+    expect(tag.classList.contains("is-fallback")).toBe(true);
+    popover.hide();
   });
 });
 

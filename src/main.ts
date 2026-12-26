@@ -5,6 +5,7 @@ import {
   fingertipData,
   type FingertipConfig,
 } from "./fingertip";
+import { getGeminiApiKey } from "./gemini-key";
 import { createFingertipOfficialAPI, type FingertipOfficialAPI } from "./official-api";
 import { TranslationSettingTab } from "./settings";
 import { mountWeavePopoverActions } from "./weave-actions";
@@ -24,6 +25,7 @@ export default class FingertipTranslationPlugin extends Plugin {
       this.officialAPI = createFingertipOfficialAPI({
         pluginVersion: this.manifest.version,
         getSettings: () => this.settings,
+        getGeminiApiKey: () => getGeminiApiKey(this.app),
         playTTS: (term, accent) => {
           const targetWin = typeof activeWindow !== "undefined" ? activeWindow : window;
           this.fingertip.playTTS(term, accent, targetWin);
@@ -40,6 +42,7 @@ export default class FingertipTranslationPlugin extends Plugin {
     this.fingertip = new FingertipController({
       isStopped: () => this.stopped,
       getFingertipConfig: () => this.settings,
+      getGeminiApiKey: () => getGeminiApiKey(this.app),
       renderPopoverWeaveActions: (container, doc, payload) =>
         mountWeavePopoverActions(this.app, container, doc, payload),
     });

@@ -16,7 +16,7 @@ export interface FingertipDictionaryLookupResult {
   meanings?: Array<{ pos: string; def: string }>;
   phonetics?: { us?: string; uk?: string };
   categories?: string[];
-  source?: "google" | "bing" | "mymemory";
+  source?: "google" | "bing" | "mymemory" | "gemini";
   error?: string;
 }
 
@@ -60,6 +60,7 @@ export interface FingertipOfficialAPI {
 export function createFingertipOfficialAPI(input: {
   pluginVersion: string;
   getSettings: () => FingertipConfig;
+  getGeminiApiKey: () => string;
   playTTS: (term: string, accent?: FingertipAccent) => void;
 }): FingertipOfficialAPI {
   return {
@@ -134,6 +135,7 @@ export function createFingertipOfficialAPI(input: {
 
         const result = await translateSelection(cleaned, {
           sentenceEngine: settings.sentenceEngine,
+          geminiApiKey: input.getGeminiApiKey(),
         });
 
         if (result.error) {

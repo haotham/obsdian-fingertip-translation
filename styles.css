@@ -328,6 +328,7 @@
 .fingertip-translation-popover .popover-engine-tag.is-fallback {
   color: var(--text-warning);
   background: rgba(217, 155, 38, 0.14);
+  white-space: normal;
 }
 
 .fingertip-translation-popover button.popover-copy-btn {
@@ -570,7 +571,7 @@
   min-width: 240px;
 }
 
-.ft-settings .setting-item.ft-control-combo .setting-item-control > :is(input[type="text"], select.dropdown) {
+.ft-settings .setting-item.ft-control-combo .setting-item-control > :is(input[type="text"], input[type="password"], select.dropdown) {
   flex: 1 1 180px;
   width: auto;
   min-width: 140px;

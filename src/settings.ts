@@ -1,6 +1,7 @@
 import { Notice, PluginSettingTab, Setting, type App } from "obsidian";
 import {
   FINGERTIP_DEFAULTS,
+  translateGemini,
   type FingertipAccent,
   type FingertipBingVoiceEnGb,
   type FingertipBingVoiceEnUs,
@@ -12,6 +13,7 @@ import {
   type FingertipTtsRate,
   type FingertipTtsService,
 } from "./fingertip";
+import { getGeminiApiKey, setGeminiApiKey } from "./gemini-key";
 import type FingertipTranslationPlugin from "./main";
 import { element } from "./shared";
 
@@ -42,6 +44,7 @@ const SENTENCE_ENGINE_DESCRIPTIONS: Record<FingertipSentenceEngine, string> = {
   google: "Luôn dùng Google Dịch (miễn phí); không tự chuyển nguồn khi lỗi.",
   microsoft: "Luôn dùng Microsoft Translator (miễn phí); không tự chuyển nguồn khi lỗi.",
   mymemory: "Luôn dùng MyMemory (miễn phí, chỉ hợp với câu ngắn và có giới hạn lượt dùng mỗi ngày); không tự chuyển nguồn khi lỗi.",
+  gemini: "Dùng Gemini Flash-Lite với API key của bạn; nếu lỗi hoặc hết lượt sẽ chuyển sang Google Dịch. Tra từ đơn vẫn dùng Google Dịch.",
 };
 
 export class TranslationSettingTab extends PluginSettingTab {
@@ -116,12 +119,52 @@ export class TranslationSettingTab extends PluginSettingTab {
             .addOption("google", "Google Dịch")
             .addOption("microsoft", "Microsoft Translator")
             .addOption("mymemory", "MyMemory")
+            .addOption("gemini", "Gemini Flash-Lite (cần API key)")
             .setValue(cfg.sentenceEngine)
             .setDisabled(controlsDisabled)
             .onChange((value) => {
               void updateConfig({ sentenceEngine: value as FingertipSentenceEngine });
             }),
         );
+
+      if (cfg.sentenceEngine === "gemini") {
+        const keyRow = new Setting(lookupCard.body)
+          .setName("Gemini API key")
+          .setDesc(
+            "Lấy key tại aistudio.google.com/apikey. Key được lưu trong kho bí mật của Obsidian trên máy này. Với gói miễn phí, Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm, nên tránh dịch ghi chú nhạy cảm.",
+          )
+          .addText((t) => {
+            t.inputEl.type = "password";
+            t.inputEl.autocomplete = "off";
+            t.setPlaceholder("Dán API key")
+              .setValue(getGeminiApiKey(this.app))
+              .setDisabled(controlsDisabled)
+              .onChange((value) => {
+                try {
+                  setGeminiApiKey(this.app, value);
+                } catch (error) {
+                  new Notice(error instanceof Error ? error.message : String(error));
+                }
+              });
+          })
+          .addButton((b) =>
+            b
+              .setButtonText("Kiểm tra")
+              .setDisabled(controlsDisabled)
+              .onClick(async () => {
+                b.setDisabled(true);
+                try {
+                  const res = await translateGemini("Good morning!", "en2vi", getGeminiApiKey(this.app));
+                  new Notice(`Gemini hoạt động: "Good morning!" → "${res.translation}"`);
+                } catch (error) {
+                  new Notice(error instanceof Error ? error.message : String(error));
+                } finally {
+                  b.setDisabled(false);
+                }
+              }),
+          );
+        keyRow.settingEl.classList.add("ft-control-combo");
+      }
 
       new Setting(lookupCard.body)
         .setName("Hiện phiên âm")
