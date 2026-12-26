@@ -455,7 +455,7 @@ describe("独立插件生命周期、向后兼容、Weave 集成、官方 API �
     input.value = "  SECRET-KEY ";
     input.dispatchEvent(new Event("input"));
     [...tab.containerEl.querySelectorAll("button")].find((b) => b.textContent === "Kiểm tra")!.click();
-    await vi.waitFor(() => expect(noticeMessages.join()).toContain("Gemini hoạt động"));
+    await vi.waitFor(() => expect(noticeMessages.join()).toContain("Gemini 3.5 Flash-Lite hoạt động"));
 
     const res = await plugin.getOfficialAPI().lookup("Good morning, everyone.");
     expect(res).toMatchObject({ ok: true, source: "gemini", translation: "Chào buổi sáng!" });

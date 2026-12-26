@@ -4,7 +4,7 @@ Chuyển plugin từ dịch Anh - Trung sang Anh - Việt:
 
 - **Tra từ**: nghĩa tiếng Việt theo từ loại từ Google Dịch; Youdao chỉ còn dùng cho phiên âm và âm thanh.
 - **Dịch câu**: Tự động (Google → Microsoft → MyMemory) hoặc chọn cố định một nguồn. Bỏ Youdao và Tencent; cấu hình cũ dùng hai nguồn này được chuyển về Tự động.
-- **Gemini Flash-Lite**: nguồn dịch câu tùy chọn dùng API key riêng, tự chuyển sang Google Dịch khi lỗi.
+- **Gemini Flash-Lite**: nguồn dịch câu tùy chọn dùng API key riêng; thử 3.5, rồi 3.1, rồi Google Dịch.
 - **Phát âm**: thêm giọng tiếng Việt Hoài My và Nam Minh, thay cho phần chọn giọng tiếng Trung.
 - **Giao diện**: toàn bộ chuyển sang tiếng Việt. Bộ thẻ Weave mặc định đổi thành "Sổ từ vựng".
 

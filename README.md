@@ -35,7 +35,7 @@ Plugin dùng cùng ID `fingertip-translation` với bản gốc, nên không cà
 | Google Dịch | Nghĩa của từ, dịch câu (ưu tiên trong chế độ Tự động) |
 | Microsoft Translator | Dịch câu, dự phòng thứ nhất |
 | MyMemory | Dịch câu tối đa 450 ký tự, dự phòng thứ hai |
-| Gemini Flash-Lite | Dịch câu, tùy chọn, cần API key riêng |
+| Gemini 3.5 / 3.1 Flash-Lite | Dịch câu, tùy chọn, cần API key riêng |
 | Youdao | Chỉ lấy phiên âm, nhãn kỳ thi và âm thanh phát âm từ tiếng Anh |
 | Microsoft Edge Read Aloud | Giọng đọc AI |
 
@@ -46,7 +46,7 @@ Trừ Gemini, đây là các endpoint miễn phí không chính thức, có th�
 1. Tạo API key tại [Google AI Studio](https://aistudio.google.com/apikey).
 2. Trong cài đặt plugin, chọn **Nguồn dịch câu → Gemini Flash-Lite**, dán key rồi bấm **Kiểm tra**.
 
-Tra từ đơn vẫn dùng Google Dịch. Khi Gemini lỗi hoặc hết lượt, plugin tự chuyển sang Google Dịch và ghi rõ lý do ở góc dưới cửa sổ dịch. Key được lưu trong kho bí mật của Obsidian, không nằm trong file cài đặt của plugin. Với gói miễn phí, Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm.
+Tra từ đơn vẫn dùng Google Dịch. Khi 3.5 Flash-Lite hết lượt hoặc quá tải, plugin thử 3.1 Flash-Lite. Nếu vẫn lỗi, plugin chuyển sang Google Dịch và ghi rõ lý do ở góc dưới cửa sổ dịch. Key được lưu trong kho bí mật của Obsidian, không nằm trong file cài đặt của plugin. Với gói miễn phí, Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm.
 
 ## Phát triển
 

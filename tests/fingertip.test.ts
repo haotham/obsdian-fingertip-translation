@@ -259,15 +259,16 @@ describe("Gemini Flash-Lite", () => {
 
   test("mọi lỗi của Gemini đều chuyển sang Google và nêu lý do", async () => {
     const invalidKey = { error: { code: 400, details: [{ reason: "API_KEY_INVALID" }] } };
-    const cases: Array<[string, unknown, string]> = [
-      ["", null, "chưa nhập API key"],
-      ["K", { status: 400, json: invalidKey }, "API key không hợp lệ"],
-      ["K", { status: 429, json: {} }, "hết lượt"],
-      ["K", { status: 503, json: {} }, "quá tải"],
-      ["K", { status: 200, json: geminiJson("dở dang", "MAX_TOKENS") }, "bị ngắt"],
-      ["K", { status: 200, json: { promptFeedback: { blockReason: "SAFETY" } } }, "không trả về bản dịch"],
+    // Số cuối: số lần gọi Gemini. Chỉ lỗi riêng của model (429/404/5xx) mới đáng thử model tiếp theo.
+    const cases: Array<[string, unknown, string, number]> = [
+      ["", null, "chưa nhập API key", 0],
+      ["K", { status: 400, json: invalidKey }, "API key không hợp lệ", 1],
+      ["K", { status: 429, json: {} }, "hết lượt", 2],
+      ["K", { status: 503, json: {} }, "quá tải", 2],
+      ["K", { status: 200, json: geminiJson("dở dang", "MAX_TOKENS") }, "bị ngắt", 1],
+      ["K", { status: 200, json: { promptFeedback: { blockReason: "SAFETY" } } }, "không trả về bản dịch", 1],
     ];
-    for (const [geminiApiKey, response, reason] of cases) {
+    for (const [geminiApiKey, response, reason, expectedCalls] of cases) {
       let geminiCalls = 0;
       setRequestHandler(async (opts) => {
         if ((opts as { url: string }).url.includes("generativelanguage")) {
@@ -279,12 +280,25 @@ describe("Gemini Flash-Lite", () => {
       const res = await translateSelection("Hello, world.", { sentenceEngine: "gemini", geminiApiKey });
       expect(res).toMatchObject({ translation: "bản Google", engineId: "google" });
       expect(res.fallbackReason).toContain(reason);
-      expect(geminiCalls).toBe(geminiApiKey ? 1 : 0);
+      expect(geminiCalls).toBe(expectedCalls);
     }
 
     setRequestHandler(async () => ({ status: 429, json: {} }));
     const allFailed = await translateSelection("これはテストです", { sentenceEngine: "gemini", geminiApiKey: "K" });
     expect(allFailed.error).toContain("Gemini: hết lượt");
+  });
+
+  test("3.5 Flash-Lite hết lượt thì dùng 3.1 Flash-Lite, không báo là dự phòng Google", async () => {
+    const models: string[] = [];
+    setRequestHandler(async (opts) => {
+      const model = /models\/([^:]+):/.exec((opts as { url: string }).url)![1]!;
+      models.push(model);
+      return model === "gemini-3.5-flash-lite" ? { status: 429, json: {} } : { status: 200, json: geminiJson("Xin chào.") };
+    });
+    const res = await translateSelection("Hello, world.", { sentenceEngine: "gemini", geminiApiKey: "K" });
+    expect(models).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+    expect(res).toMatchObject({ translation: "Xin chào.", engineId: "gemini", engineLabel: "Gemini 3.1 Flash-Lite" });
+    expect(res.fallbackReason).toBeUndefined();
   });
 
   test("tra từ đơn vẫn dùng Google, không tốn lượt Gemini", async () => {

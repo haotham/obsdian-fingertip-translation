@@ -44,7 +44,7 @@ const SENTENCE_ENGINE_DESCRIPTIONS: Record<FingertipSentenceEngine, string> = {
   google: "Luôn dùng Google Dịch (miễn phí); không tự chuyển nguồn khi lỗi.",
   microsoft: "Luôn dùng Microsoft Translator (miễn phí); không tự chuyển nguồn khi lỗi.",
   mymemory: "Luôn dùng MyMemory (miễn phí, chỉ hợp với câu ngắn và có giới hạn lượt dùng mỗi ngày); không tự chuyển nguồn khi lỗi.",
-  gemini: "Dùng Gemini Flash-Lite với API key của bạn; nếu lỗi hoặc hết lượt sẽ chuyển sang Google Dịch. Tra từ đơn vẫn dùng Google Dịch.",
+  gemini: "Dùng Gemini 3.5 Flash-Lite với API key của bạn; hết lượt thì chuyển sang 3.1 Flash-Lite, rồi Google Dịch. Tra từ đơn vẫn dùng Google Dịch.",
 };
 
 export class TranslationSettingTab extends PluginSettingTab {
@@ -155,7 +155,7 @@ export class TranslationSettingTab extends PluginSettingTab {
                 b.setDisabled(true);
                 try {
                   const res = await translateGemini("Good morning!", "en2vi", getGeminiApiKey(this.app));
-                  new Notice(`Gemini hoạt động: "Good morning!" → "${res.translation}"`);
+                  new Notice(`${res.engineLabel} hoạt động: "Good morning!" → "${res.translation}"`);
                 } catch (error) {
                   new Notice(error instanceof Error ? error.message : String(error));
                 } finally {

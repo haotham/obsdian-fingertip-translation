@@ -3,8 +3,14 @@ import type { TranslationDirection } from "./classifier";
 import { SentenceEngineError, requestWithTimeout } from "./engine-http";
 import type { SentenceTranslationResult } from "./sentence-engines";
 
-export const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+/** Thử lần lượt. Google tính hạn mức riêng cho từng model nên model sau vẫn dùng được khi model trước hết lượt. */
+export const GEMINI_MODELS = [
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+  { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" },
+] as const;
+type GeminiModel = (typeof GEMINI_MODELS)[number];
+
+const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 const GEMINI_TIMEOUT_MS = 12_000;
 const SERVICE_NAME = "Gemini";
 
@@ -18,12 +24,12 @@ function buildInstruction(direction: TranslationDirection): string {
   ].join("\n");
 }
 
-function describeHttpError(status: number, json: unknown): string {
+function describeHttpError(status: number, json: unknown, model: GeminiModel): string {
   // Key sai trả về 400 kèm reason API_KEY_INVALID, không phải 401.
   const invalidKey = JSON.stringify(json ?? "").includes("API_KEY_INVALID");
   if (invalidKey || status === 401 || status === 403) return "Gemini: API key không hợp lệ hoặc không có quyền";
   if (status === 429) return "Gemini: hết lượt hoặc gọi quá nhanh";
-  if (status === 404) return `Gemini: không tìm thấy model ${GEMINI_MODEL}`;
+  if (status === 404) return `Gemini: không tìm thấy model ${model.id}`;
   if (status >= 500) return "Gemini: máy chủ đang quá tải";
   return `Gemini: yêu cầu thất bại (HTTP ${status})`;
 }
@@ -51,21 +57,22 @@ function readTranslation(json: unknown): string {
   return text;
 }
 
-/**
- * Translates text using the Gemini Flash-Lite text model with the user's own API key.
- */
-export async function translateGemini(
+/** Only errors tied to one model are worth another model; a bad key or a dead network would just fail again. */
+function shouldTryNextModel(err: unknown): boolean {
+  if (!(err instanceof SentenceEngineError) || err.status === undefined) return false;
+  return err.status === 429 || err.status === 404 || err.status >= 500;
+}
+
+async function translateWithModel(
+  model: GeminiModel,
   text: string,
   direction: TranslationDirection,
   apiKey: string,
   signal?: AbortSignal,
 ): Promise<SentenceTranslationResult> {
-  if (!apiKey) {
-    throw new SentenceEngineError("CONFIG", "Gemini: chưa nhập API key", { serviceName: SERVICE_NAME });
-  }
   const res = await requestWithTimeout(
     {
-      url: GEMINI_ENDPOINT,
+      url: `${GEMINI_ENDPOINT}/${model.id}:generateContent`,
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
@@ -79,10 +86,34 @@ export async function translateGemini(
   const parsed = safeReadJson(res);
   const json: unknown = parsed.ok ? parsed.value : undefined;
   if (res.status < 200 || res.status >= 300) {
-    throw new SentenceEngineError("HTTP", describeHttpError(res.status, json), {
+    throw new SentenceEngineError("HTTP", describeHttpError(res.status, json, model), {
       status: res.status,
       serviceName: SERVICE_NAME,
     });
   }
-  return { translation: readTranslation(json), direction, engineId: "gemini", engineLabel: "Gemini Flash-Lite" };
+  return { translation: readTranslation(json), direction, engineId: "gemini", engineLabel: model.label };
+}
+
+/**
+ * Translates text with the user's own API key, moving to the next Flash-Lite model when one is out of quota or down.
+ */
+export async function translateGemini(
+  text: string,
+  direction: TranslationDirection,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<SentenceTranslationResult> {
+  if (!apiKey) {
+    throw new SentenceEngineError("CONFIG", "Gemini: chưa nhập API key", { serviceName: SERVICE_NAME });
+  }
+  let lastError: unknown;
+  for (const model of GEMINI_MODELS) {
+    try {
+      return await translateWithModel(model, text, direction, apiKey, signal);
+    } catch (err) {
+      if (!shouldTryNextModel(err)) throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
